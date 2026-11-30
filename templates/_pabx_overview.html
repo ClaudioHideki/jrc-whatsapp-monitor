@@ -1,0 +1,67 @@
+<section id="pabx-overview" data-pabx-panel aria-labelledby="pabx-overview-title">
+  <h2 id="pabx-overview-title" class="pabx-sr-only">Visão geral</h2>
+  <div class="pabx-overview-filters">
+    <label>Empresa <select id="pabx-overview-company" disabled><option>Empresa da integração</option></select></label>
+    <label>Equipe <select id="pabx-overview-team" disabled aria-describedby="pabx-team-source"><option>Não informada</option></select></label>
+    <label>Fila <select id="pabx-overview-queue"><option value="">Todas as filas</option></select></label>
+    <label>Buscar pessoa ou ramal <input id="pabx-overview-search" type="search" placeholder="Nome ou ramal"></label>
+  </div>
+  <div class="pabx-overview-metrics">
+    {% for key, title, tone, symbol in [
+      ('extensions_in_call', 'Em ligação', 'blue', '☎'),
+      ('waiting', 'Em espera', 'amber', '◷'),
+      ('longest_wait', 'Maior espera', 'blue', '◴'),
+      ('available', 'Disponíveis', 'green', '✓'),
+      ('ringing', 'Tocando', 'cyan', '◔'),
+      ('unregistered', 'Desconectados', 'neutral', '⊘')
+    ] %}
+    <article data-tone="{{ tone }}" class="pabx-overview-metric">
+      <span class="pabx-overview-icon" aria-hidden="true">{{ symbol }}</span>
+      <div><h3>{{ title }}</h3><strong data-overview-metric="{{ key }}">—</strong>
+      {% if key in ['waiting', 'longest_wait'] %}<small>Não informado pela API</small>{% endif %}</div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="pabx-overview-body">
+    <section class="pabx-panel" aria-labelledby="pabx-live-heading">
+      <div class="pabx-section-heading">
+        <h2 id="pabx-live-heading">Equipe ao vivo</h2>
+        <div class="pabx-quick-filters" role="group" aria-label="Situação da equipe">
+          {% for key, title, tone in [('', 'Todos', 'blue'), ('available', 'Disponíveis', 'green'), ('in_call', 'Em ligação', 'cyan')] %}
+          <button type="button" data-overview-filter="{{ key }}" data-tone="{{ tone }}"
+                  aria-pressed="{{ 'false' if key else 'true' }}">{{ title }} <span>—</span></button>
+          {% endfor %}
+        </div>
+      </div>
+      <p id="pabx-team-source" class="muted">A API informa filas por ramal. Equipe, tempo no estado e chamada atual não são informados.</p>
+      <div class="pabx-table-wrap pabx-overview-table" tabindex="0" aria-label="Equipe por ramal">
+        <table class="client-table pabx-table">
+          <thead><tr><th scope="col">Pessoa / ramal</th><th scope="col">Filas</th><th scope="col">Situação</th><th scope="col">Tempo</th><th scope="col">Chamada atual</th></tr></thead>
+          <tbody id="pabx-overview-extensions"></tbody>
+        </table>
+      </div>
+      <p id="pabx-overview-count" class="muted" role="status">Aguardando dados de ramais.</p>
+    </section>
+    <aside class="pabx-panel" aria-labelledby="pabx-overview-queues-title">
+      <h2 id="pabx-overview-queues-title">Filas de atendimento</h2>
+      <div id="pabx-overview-queues" class="pabx-overview-queues"></div>
+      <p class="pabx-overview-alert" id="pabx-overview-alert" role="status">Aguardando dados de filas.</p>
+    </aside>
+  </div>
+  <footer class="pabx-panel pabx-overview-day" aria-labelledby="pabx-day-title" data-cdr-enabled="{{ 'true' if cdr_enabled else 'false' }}">
+    <div class="pabx-section-heading">
+      <h2 id="pabx-day-title">Resultado de hoje</h2>
+      {% if cdr_enabled %}<button type="button" class="clear-btn" id="pabx-day-refresh">Atualizar CDR de hoje</button>{% endif %}
+    </div>
+    <div class="pabx-day-totals">
+      {% for key, title in [('received', 'Recebidas'), ('answered', 'Atendidas'), ('abandoned', 'Abandonadas'), ('wait', 'Espera média')] %}
+      <div><span>{{ title }}</span><strong data-day-metric="{{ key }}">—</strong></div>
+      {% endfor %}
+    </div>
+    <p id="pabx-day-message" class="muted" role="status">{% if cdr_enabled %}Consulte os registros CDR do dia.{% else %}CDR indisponível para esta integração.{% endif %} Abandono e espera média não são informados.</p>
+    <div id="pabx-day-chart" class="pabx-day-chart" hidden>
+      <h3>Recebidas por horário</h3>
+      <div id="pabx-day-bars"></div>
+    </div>
+  </footer>
+</section>

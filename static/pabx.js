@@ -289,6 +289,7 @@
     companyLabel.textContent = company || "";
     byId("pabx-time").textContent = lastSuccess ? formatTime.format(new Date(lastSuccess)) : "—";
     byId("pabx-progress").hidden = !collecting || networkError;
+    dashboard.dispatchEvent(new CustomEvent("pabx:snapshot", { detail: { snapshot: current, networkError } }));
     const renderKey = data ? lastSuccess : "empty";
     if (renderKey === lastRendered) return;
     lastRendered = renderKey;

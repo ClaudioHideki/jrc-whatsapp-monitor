@@ -213,3 +213,30 @@ até a origem HTTP, incluindo as credenciais e o token, segue sem criptografia.
 
 Os testes usam respostas sanitizadas e exercitam as rotas Flask, a coleta
 automática, os controles de acesso, o CDR e o monitor de WhatsApp.
+
+### Visão geral do PABX
+
+A visão geral em `/monitoramento-pabx` usa a sessão do monitor e o mesmo
+snapshot autenticado de `GET /api/pabx/status` que as abas Equipe e Filas.
+A pesquisa por pessoa ou ramal e o filtro de fila trabalham sobre os
+ramais da coleta. O seletor de empresa identifica a configuração única da
+instalação. A integração não retorna equipes nem permite alternar empresas.
+
+Em ligação, Disponíveis, Tocando e Desconectados usam os indicadores de
+ramais do snapshot. Desconectados corresponde ao registro explicitamente
+negativo. Quando a coleta não é válida, a visão geral suprime os valores
+operacionais e mostra a falha separadamente. O cabeçalho mantém a data da
+última coleta válida.
+
+O painel de filas usa membros, pausa, situação e presença no painel
+operacional. A integração atual não fornece espera, maior espera,
+alertas de espera, duração do estado ou chamada atual de cada ramal.
+
+Quando o CDR está habilitado, o rodapé consulta o dia de Brasília no
+`POST /api/pabx/cdr`. Recebidas e Atendidas contam registros de entrada
+reconhecidos. A série horária usa o horário registrado pelo PABX.
+O relatório usa os registros retornados, com a mesma política de
+identificadores repetidos do histórico. Abandono e espera média ficam
+indisponíveis. O rodapé consulta ao abrir a visão geral e pode ser
+atualizado pelo botão. A atualização automática dos ramais continua
+com o intervalo já configurado no monitor.

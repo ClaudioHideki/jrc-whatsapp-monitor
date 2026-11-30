@@ -9,17 +9,19 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css') }}">
 </head>
-<body>
+<body class="pabx-dashboard">
 <header class="topbar">
   <div class="topbar-left">
     <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" class="logo-jrc" alt="JRC">
     <div class="topbar-title">
-      <h1>JRC Monitoramento PABX</h1>
+      <h1>JRC | Monitoramento de telefonia</h1>
       <div class="top-meta">Ramais, filas e registros de chamadas</div>
     </div>
   </div>
   <div class="actions">
+    <div class="top-meta pabx-header-status">Última coleta válida <strong id="pabx-time">—</strong></div>
     <a href="{{ url_for('pabx.tv') }}" class="top-link">Modo TV</a>
+    <button id="pabx-fullscreen" class="top-btn" type="button" hidden>Tela cheia</button>
     <button id="theme-btn" class="top-btn" type="button">🌙 Escuro</button>
     <a href="{{ url_for('pabx.settings') }}" class="top-link">Configuração</a>
     <a href="{{ url_for('logout') }}" class="top-link">Sair</a>
@@ -41,9 +43,17 @@
     </div>
     <div class="pabx-collection">
       <span id="pabx-progress" hidden>Coleta em andamento</span>
-      <span>Última coleta válida <strong id="pabx-time">—</strong></span>
+
     </div>
   </section>
+  <nav class="pabx-local-nav" aria-label="Monitoramento de telefonia">
+    <a href="#pabx-overview">Visão geral</a>
+    <a href="#pabx-team">Equipe</a>
+    <a href="#pabx-queues-panel">Filas</a>
+    <a href="#pabx-history">Histórico CDR</a>
+  </nav>
+  {% include "_pabx_overview.html" %}
+  <div id="pabx-team" data-pabx-panel hidden>
   <section class="pabx-panel pabx-roster" aria-labelledby="extensions-heading">
     <div class="pabx-section-heading">
       <h2 id="extensions-heading">Disponibilidade dos ramais</h2>
@@ -107,12 +117,13 @@
     </div>
   </section>
 
-  <section class="pabx-panel" aria-labelledby="queues-heading">
+  </div>
+  <section class="pabx-panel" id="pabx-queues-panel" data-pabx-panel hidden aria-labelledby="queues-heading">
     <h2 id="queues-heading">Filas</h2>
     <div id="pabx-queues" class="pabx-queues"></div>
   </section>
 
-  <section class="pabx-panel" id="pabx-history" aria-labelledby="history-heading">
+  <section class="pabx-panel" id="pabx-history" data-pabx-panel hidden aria-labelledby="history-heading">
     <h2 id="history-heading">Histórico CDR</h2>
     {% if cdr_enabled %}
     <form class="pabx-filters" id="pabx-history-form">
@@ -154,6 +165,7 @@
   </section>
 </main>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>
+<script src="{{ url_for('static', filename='pabx-overview.js') }}"></script>
 <script src="{{ url_for('static', filename='pabx.js') }}"></script>
 </body>
 </html>
