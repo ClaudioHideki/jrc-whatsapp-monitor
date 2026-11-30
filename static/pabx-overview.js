@@ -1,4 +1,4 @@
-import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
+import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs";
 
 (() => {
   const byId = id => document.getElementById(id);
@@ -10,10 +10,6 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
   const modeLink = document.querySelector("[data-overview-mode-link]");
   const incoming = new URLSearchParams(location.search);
   const selectedQueues = new Set(incoming.getAll("fila").filter(Boolean));
-  let teamPage = 0;
-  let queuePage = 0;
-  let teamPageCount = 1;
-  let queuePageCount = 1;
   let reportGeneration = 0;
   const number = new Intl.NumberFormat("pt-BR");
   const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" });
@@ -30,7 +26,7 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
   let snapshot;
   let networkError = false;
   const accessErrors = new Set(["credentials", "forbidden", "scope_mismatch", "token_expired", "token_rejected"]);
-  let selectedState = "";
+  let selectedState = tv ? "operational" : "";
   let cdrDay = "";
   let observedDay = "";
   let cdrPending = false;
@@ -128,16 +124,14 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
       const state = filter.dataset.overviewFilter;
       const key = state === "in_call" ? "extensions_in_call" : state;
       filter.setAttribute("aria-pressed", String(state === selectedState));
-      const count = !live || !knownQueue ? null : !state ? rows.length : live.indicators[key] == null ? null
-        : rows.filter(row => statusOf(row) === state).length;
+      const count = !live || !knownQueue ? null : !state ? rows.length
+        : state === "operational" ? overviewRows(rows, "", state, statusOf).length
+          : live.indicators[key] == null ? null : rows.filter(row => statusOf(row) === state).length;
       filter.querySelector("span").textContent = count == null ? "—" : number.format(count);
     }
 
-    const matchingRows = filteredRows(rows, search.value, selectedState, statusOf);
-    const teamPages = pages(matchingRows, innerHeight <= 800 ? 5 : 8);
-    teamPageCount = teamPages.length;
-    teamPage %= teamPageCount;
-    const visibleRows = tv ? teamPages[teamPage] : matchingRows;
+    // All matching extensions stay rendered, with active states first on TV.
+    const visibleRows = overviewRows(rows, search.value, selectedState, statusOf, tv);
     const tbody = byId("pabx-overview-extensions");
     tbody.replaceChildren(...visibleRows.map(row => {
       const tr = node("tr", "");
@@ -162,14 +156,13 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
       return tr;
     }));
     byId("pabx-overview-count").textContent = live
-      ? visibleRows.length ? number.format(matchingRows.length) + " ramais." + (tv && teamPageCount > 1 ? " Página " + (teamPage + 1) + " de " + teamPageCount + "." : "") : "Nenhum ramal corresponde aos filtros."
+      ? number.format(visibleRows.length) + " de " + number.format(rows.length) + " ramais exibidos." +
+        (tv && selectedState === "operational" ? " Desconectados e estados indefinidos: Todos." : "")
       : "Aguardando uma coleta válida do PABX.";
 
     const displayed = queues.filter(queue => !scoped || selectedQueues.has(queue.code));
-    const queuePages = pages(displayed, 3);
-    queuePageCount = queuePages.length;
-    queuePage %= queuePageCount;
-    byId("pabx-overview-queues").replaceChildren(...(tv ? queuePages[queuePage] : displayed).map(queue => {
+    // Render the entire queue selection at once in both site and TV.
+    byId("pabx-overview-queues").replaceChildren(...displayed.map(queue => {
       const card = node("article", "", "pabx-overview-queue-card");
       const eligible = queue.members.filter(member => member.status === "available" && member.in_call !== true && member.paused === false).length;
       const membersInCall = queue.members.filter(member => member.in_call === true).length;
@@ -178,7 +171,10 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
         queue.members.some(member => member.status === "available" && member.paused !== null) ? eligible + " livres e não pausados" : "",
         queue.members.some(member => member.in_call != null) ? membersInCall + " em ligação" : "",
       ].filter(Boolean);
-      card.append(node("h3", queue.name), node("p", context.join(" · "), "muted"));
+      const title = node("h3", tv ? compactQueueName(queue.name) : queue.name);
+      title.title = queue.name;
+      title.setAttribute("aria-label", queue.name);
+      card.append(title, node("p", context.join(" · "), "muted"));
       if (!queue.monitored) card.append(node("small", "Sem dados no painel operacional"));
       return card;
     }));
@@ -187,7 +183,8 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
       : !displayed.length ? "Nenhuma fila cadastrada para exibição."
         : displayed.some(queue => !queue.monitored) ? "Há filas sem dados no painel operacional."
           : "A API não informa alertas por tempo de espera.";
-    if (tv && queuePageCount > 1) byId("pabx-overview-alert").textContent += " Filas: página " + (queuePage + 1) + " de " + queuePageCount + ".";
+    if (live && displayed.length) byId("pabx-overview-alert").textContent +=
+      " " + number.format(displayed.length) + " de " + number.format(queues.length) + " filas exibidas.";
   }
 
   function resetDaily(text) {
@@ -289,8 +286,6 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
   }
 
   function applyQueueScope() {
-    teamPage = 0;
-    queuePage = 0;
     reportGeneration += 1;
     cdrDay = "";
     observedDay = "";
@@ -314,7 +309,6 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
     byId("pabx-overview-queue-label").focus();
   });
   search.addEventListener("input", () => {
-    teamPage = 0;
     updateModeLink();
     render();
   });
@@ -324,18 +318,8 @@ import { count, filteredRows, pages } from "./pabx-overview-model.mjs";
     if (dayRefresh) dayRefresh.disabled = true;
     resetDaily("O CDR disponível é geral. O resultado de uma fila não é informado.");
   }
-  if (tv) {
-    window.setInterval(() => {
-      if (teamPageCount === 1 && queuePageCount === 1) return;
-      teamPage = (teamPage + 1) % teamPageCount;
-      queuePage = (queuePage + 1) % queuePageCount;
-      render();
-    }, 12000);
-    window.addEventListener("resize", render);
-  }
   filters.forEach(filter => filter.addEventListener("click", () => {
     selectedState = filter.dataset.overviewFilter;
-    teamPage = 0;
     render();
   }));
   dayRefresh?.addEventListener("click", loadDaily);

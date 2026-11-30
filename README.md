@@ -246,8 +246,14 @@ com o intervalo já configurado no monitor.
 O botão **Modo TV** abre `/tv/pabx?visao=geral` pela autenticação
 existente. Site e TV compartilham o template e o polling da visão geral.
 As telas de TV anteriores e o fallback para navegadores antigos continuam
-disponíveis. A TV rotaciona as páginas de ramais e de filas. Nenhum dado
-de cliente ou número de CDR é renderizado no painel. O resultado exibe
+disponíveis. A Visão geral da TV abre no filtro Ativos, ordenando ramais
+em ligação, tocando, disponíveis, ocupados e registrados (estado de chamada
+não confirmado). Todos os ramais desse recorte e todas as filas selecionadas
+são renderizados sem rotação; Todos inclui desconectados e estados indefinidos.
+Os nomes das filas têm os sufixos de telefones abreviados na TV, com o nome
+completo acessível no título. Em telas menores ou listas muito grandes pode
+ser necessário rolar verticalmente; nenhum item é suprimido para caber na tela.
+Nenhum dado de cliente ou número de CDR é renderizado no painel. O resultado exibe
 somente os totais de registros e a série.
 
 Fila delimita os indicadores e as tabelas operacionais. Busca textual

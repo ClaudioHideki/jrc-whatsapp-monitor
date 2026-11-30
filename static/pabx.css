@@ -448,3 +448,51 @@ html[data-theme="dark"] .pabx label input, html[data-theme="dark"] .pabx label s
 #pabx-overview-queue-options span { overflow-wrap: anywhere; }
 .pabx-dashboard-tv .pabx-queue-filter summary { padding-block: 5px; }
 .pabx-dashboard-tv .pabx-person small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Continuous TV overview: compact rows, never rotate or hide queues.
+   Small viewports and large rosters may scroll vertically; no row is discarded. */
+.pabx-dashboard-tv .pabx-overview-table table { width: 100%; min-width: 0; }
+.pabx-dashboard-tv .pabx-overview-table :is(th, td) { padding: 3px 6px; }
+.pabx-dashboard-tv .pabx-overview-table th:nth-child(1) { width: 28%; }
+.pabx-dashboard-tv .pabx-overview-table th:nth-child(2) { width: 26%; }
+.pabx-dashboard-tv .pabx-overview-table th:nth-child(3) { width: 21%; }
+.pabx-dashboard-tv .pabx-overview-table th:nth-child(4) { width: 9%; }
+.pabx-dashboard-tv .pabx-overview-table th:nth-child(5) { width: 16%; }
+.pabx-dashboard-tv .pabx-overview-table th { overflow-wrap: anywhere; }
+.pabx-dashboard-tv .pabx-overview-table .pabx-state { white-space: normal; overflow-wrap: anywhere; }
+.pabx-dashboard-tv .pabx-overview-queues { gap: 4px; }
+.pabx-dashboard-tv .pabx-overview-queue-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  gap: 3px 7px; align-items: center; padding: 5px 8px;
+}
+.pabx-dashboard-tv .pabx-overview-queue-card h3 {
+  font-size: 13px; line-height: 1.2; overflow-wrap: anywhere;
+}
+.pabx-dashboard-tv .pabx-overview-queue-card p {
+  margin: 0; font-size: 11px; line-height: 1.2; text-align: right; overflow-wrap: anywhere;
+}
+.pabx-dashboard-tv .pabx-overview-queue-card small { grid-column: 1 / -1; }
+.pabx-dashboard-tv .pabx-overview-day > * { min-width: 0; }
+.pabx-dashboard-tv .pabx-day-chart { min-width: 0; overflow: visible; }
+.pabx-dashboard-tv #pabx-day-bars { min-width: 0; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
+.pabx-dashboard-tv .pabx-day-column { min-width: 0; }
+.pabx-dashboard-tv .pabx-day-column small {
+  visibility: hidden; font-size: 10px; line-height: 1.2; white-space: nowrap;
+  width: max-content; justify-self: center;
+}
+.pabx-dashboard-tv .pabx-day-column:is(:first-child, :nth-child(7), :nth-child(13), :nth-child(19), :last-child) small { visibility: visible; }
+.pabx-dashboard-tv .pabx-day-column:first-child small { justify-self: start; }
+.pabx-dashboard-tv .pabx-day-column:last-child small { justify-self: end; }
+@media (min-width: 1100px) {
+  .pabx-dashboard-tv .pabx-overview-body { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); }
+}
+@media (min-width: 1100px) and (max-height: 850px) {
+  .pabx-dashboard-tv .pabx-overview-body .pabx-panel { padding: 8px 10px; }
+  .pabx-dashboard-tv .pabx-overview-table :is(th, td) { padding-block: 2px; font-size: 12px; line-height: 1.15; }
+  .pabx-dashboard-tv .pabx-person { gap: 5px; }
+  .pabx-dashboard-tv .pabx-person-avatar { width: 22px; height: 22px; font-size: 10px; }
+  .pabx-dashboard-tv .pabx-overview-table .pabx-state { font-size: 11px; padding: 2px 5px; }
+  .pabx-dashboard-tv .pabx-overview-queue-card { padding-block: 4px; }
+  .pabx-dashboard-tv .pabx-overview-queue-card h3 { font-size: 12px; }
+  .pabx-dashboard-tv .pabx-overview-queues { gap: 3px; }
+}

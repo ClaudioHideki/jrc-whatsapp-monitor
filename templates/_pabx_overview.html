@@ -37,9 +37,11 @@
       <div class="pabx-section-heading">
         <h2 id="pabx-live-heading">Equipe ao vivo</h2>
         <div class="pabx-quick-filters" role="group" aria-label="Situação da equipe">
-          {% for key, title, tone in [('', 'Todos', 'blue'), ('available', 'Disponíveis', 'green'), ('in_call', 'Em ligação', 'cyan')] %}
+          {% set overview_filters = [('operational', 'Ativos', 'blue')] if tv_overview else [] %}
+          {% for key, title, tone in overview_filters + [('', 'Todos', 'blue'), ('available', 'Disponíveis', 'green'), ('in_call', 'Em ligação', 'cyan')] %}
           <button type="button" data-overview-filter="{{ key }}" data-tone="{{ tone }}"
-                  aria-pressed="{{ 'false' if key else 'true' }}">{{ title }} <span>—</span></button>
+                  aria-controls="pabx-overview-extensions"
+                  aria-pressed="{{ 'true' if key == ('operational' if tv_overview else '') else 'false' }}">{{ title }} <span>—</span></button>
           {% endfor %}
         </div>
       </div>
