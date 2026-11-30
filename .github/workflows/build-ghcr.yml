@@ -19,6 +19,10 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: monitor-image-${{ github.sha }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -34,9 +38,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             test "$SOURCE_SHA" = "$GITHUB_SHA"
           fi
-          tag="v4-20260825-$GITHUB_RUN_NUMBER"
-          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then tag="$tag-a$GITHUB_RUN_ATTEMPT"; fi
-          echo "IMAGE_TAG=$tag" >> "$GITHUB_ENV"
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "IMAGE_TAG=sha-$GITHUB_SHA" >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,6 +51,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/amd64
           load: true
           tags: ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
@@ -81,6 +85,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Confirmar ausência da tag imutável
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GHCR_ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 script/ghcr_tag_absent.py "${IMAGE#ghcr.io/}" "$GITHUB_SHA"
+
       - name: Publicar a imagem validada
         if: github.event_name == 'push' || inputs.publish
         run: docker push "$IMAGE:$IMAGE_TAG"
@@ -92,4 +103,5 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker pull "$IMAGE@$digest"
           test "$(docker image inspect "$IMAGE@$digest" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA"
+          test "$(docker image inspect "$IMAGE@$digest" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
           printf 'Imagem: %s\nDigest: %s\nCommit: %s\n' "$IMAGE:$IMAGE_TAG" "$digest" "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
