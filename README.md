@@ -262,3 +262,11 @@ com `publish=false` e, após o sucesso, execute com `publish=true`.
 O workflow informa a tag por número de execução e verifica o digest
 publicado. Em um rollback, use a tag ou o digest da imagem anterior
 confirmada e preserve o mesmo volume SQLite e a chave do monitor.
+
+Na Visão geral, o seletor de filas oferece caixas de seleção. Quando há
+mais de uma fila selecionada, a equipe é a união dos ramais pertencentes
+a essas filas e um ramal presente em várias aparece uma única vez.
+A seleção acompanha o link entre site e TV. Uma fila indisponível no
+snapshot invalida os totais no recorte até ser removida da seleção.
+O nome da empresa exibido junto ao ramal vem da configuração atual do
+monitor. Os vínculos de equipe do CRM não fazem parte desse snapshot.

@@ -3,7 +3,16 @@
   <div class="pabx-overview-filters">
     <label>Empresa <select id="pabx-overview-company" disabled><option>Empresa da integração</option></select></label>
     <label>Equipe <select id="pabx-overview-team" disabled aria-describedby="pabx-team-source"><option>Não informada</option></select></label>
-    <label>Fila <select id="pabx-overview-queue"><option value="">Todas as filas</option></select></label>
+    <fieldset class="pabx-queue-filter">
+      <legend>Filas</legend>
+      <details id="pabx-overview-queue">
+        <summary id="pabx-overview-queue-label">Todas as filas</summary>
+        <div class="pabx-queue-filter-menu">
+          <button type="button" id="pabx-overview-queue-clear" class="clear-btn" disabled>Limpar seleção</button>
+          <div id="pabx-overview-queue-options"></div>
+        </div>
+      </details>
+    </fieldset>
     <label>Buscar pessoa ou ramal <input id="pabx-overview-search" type="search" placeholder="Nome ou ramal" aria-describedby="pabx-search-scope"></label>
   </div>
   <p class="muted pabx-search-scope" id="pabx-search-scope">A pesquisa afeta apenas a tabela.</p>

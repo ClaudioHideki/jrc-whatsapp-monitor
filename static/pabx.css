@@ -426,3 +426,25 @@ html[data-theme="dark"] .pabx label input, html[data-theme="dark"] .pabx label s
 .pabx-dashboard-tv .pabx-overview-table td:nth-child(2),
 .pabx-dashboard-tv .pabx-person strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pabx-dashboard-tv .pabx-person > div { min-width: 0; }
+
+.pabx-queue-filter { min-width: 0; border: 0; padding: 0; margin: 0; }
+.pabx-queue-filter legend { padding: 0; margin-bottom: 5px; font-size: 13px; font-weight: 650; }
+.pabx-queue-filter details { position: relative; }
+.pabx-queue-filter summary {
+  padding: 9px 10px; color: var(--text); background: var(--card);
+  border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+  font-size: 13px; font-weight: 650;
+}
+.pabx-queue-filter-menu {
+  position: absolute; z-index: 5; inset-inline-start: 0; top: calc(100% + 4px);
+  width: min(280px, 100%); padding: 8px; background: var(--card); border: 1px solid var(--border);
+  border-radius: 9px; box-shadow: var(--shadow);
+}
+#pabx-overview-queue-options { overflow-y: auto; max-height: 210px; }
+#pabx-overview-queue-options label {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 5px;
+}
+#pabx-overview-queue-options input { width: auto; }
+#pabx-overview-queue-options span { overflow-wrap: anywhere; }
+.pabx-dashboard-tv .pabx-queue-filter summary { padding-block: 5px; }
+.pabx-dashboard-tv .pabx-person small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
