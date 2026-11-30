@@ -240,3 +240,25 @@ identificadores repetidos do histórico. Abandono e espera média ficam
 indisponíveis. O rodapé consulta ao abrir a visão geral e pode ser
 atualizado pelo botão. A atualização automática dos ramais continua
 com o intervalo já configurado no monitor.
+
+### Visão geral no Modo TV
+
+O botão **Modo TV** abre `/tv/pabx?visao=geral` pela autenticação
+existente. Site e TV compartilham o template e o polling da visão geral.
+As telas de TV anteriores e o fallback para navegadores antigos continuam
+disponíveis. A TV rotaciona as páginas de ramais e de filas. Nenhum dado
+de cliente ou número de CDR é renderizado no painel. O resultado exibe
+somente os totais de registros e a série.
+
+Fila delimita os indicadores e as tabelas operacionais. Busca textual
+restringe somente a tabela de ramais. Como o CDR atual é geral, o rodapé
+omite os resultados quando uma fila está selecionada.
+
+#### Publicação autorizada e rollback
+
+O workflow `build-ghcr.yml` recebe o SHA completo da branch em
+`source_sha`. Para uma futura publicação autorizada, valide primeiro
+com `publish=false` e, após o sucesso, execute com `publish=true`.
+O workflow informa a tag por número de execução e verifica o digest
+publicado. Em um rollback, use a tag ou o digest da imagem anterior
+confirmada e preserve o mesmo volume SQLite e a chave do monitor.

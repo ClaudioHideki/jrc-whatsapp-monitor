@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css') }}">
 </head>
-<body class="pabx-dashboard">
+<body class="pabx-dashboard{{ ' pabx-dashboard-tv' if tv_overview else '' }}">
 <header class="topbar">
   <div class="topbar-left">
     <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" class="logo-jrc" alt="JRC">
@@ -20,18 +20,24 @@
   </div>
   <div class="actions">
     <div class="top-meta pabx-header-status">Última coleta válida <strong id="pabx-time">—</strong></div>
-    <a href="{{ url_for('pabx.tv') }}" class="top-link">Modo TV</a>
+    {% if tv_overview %}
+    <a href="{{ url_for('pabx.page') }}" data-overview-mode-link class="top-link">Painel completo</a>
+    {% else %}
+    <a href="{{ url_for('pabx.tv', visao='geral') }}" data-overview-mode-link class="top-link">Modo TV</a>
+    {% endif %}
     <button id="pabx-fullscreen" class="top-btn" type="button" hidden>Tela cheia</button>
     <button id="theme-btn" class="top-btn" type="button">🌙 Escuro</button>
+    {% if not tv_overview %}
     <a href="{{ url_for('pabx.settings') }}" class="top-link">Configuração</a>
     <a href="{{ url_for('logout') }}" class="top-link">Sair</a>
+    {% endif %}
   </div>
 </header>
 <main class="container pabx" data-status-url="{{ url_for('pabx.status') }}" data-revision="{{ revision }}"
-      data-cdr-url="{{ url_for('pabx.history') }}" data-export-url="{{ url_for('pabx.export_history') }}"
+      data-cdr-url="{{ url_for('pabx.history') }}"{% if not tv_overview %} data-export-url="{{ url_for('pabx.export_history') }}"
       data-recording-url="{{ url_for('pabx.recording', recording_id='RECORDING_ID') }}"
-      data-recordings-zip-url="{{ url_for('pabx.recordings_zip') }}" data-csrf="{{ csrf }}">
-  {% include "_monitor_nav.html" %}
+      data-recordings-zip-url="{{ url_for('pabx.recordings_zip') }}" data-csrf="{{ csrf }}"{% endif %}>
+  {% if not tv_overview %}{% include "_monitor_nav.html" %}{% endif %}
   <section class="pabx-connection" aria-labelledby="connection-heading">
     <div>
       <h2 id="connection-heading">Conexão com o PABX</h2>
@@ -46,13 +52,23 @@
 
     </div>
   </section>
+  {% if tv_overview %}
+  <nav class="pabx-local-nav" aria-label="Seções do modo TV">
+    <a href="{{ url_for('pabx.tv', visao='geral') }}" aria-current="page">Visão geral</a>
+    <a href="{{ url_for('pabx.tv') }}">Equipe</a>
+    <a href="{{ url_for('pabx.tv', visao='filas') }}">Filas</a>
+    <a href="{{ url_for('pabx.tv_history') }}">Histórico CDR</a>
+  </nav>
+  {% else %}
   <nav class="pabx-local-nav" aria-label="Monitoramento de telefonia">
     <a href="#pabx-overview">Visão geral</a>
     <a href="#pabx-team">Equipe</a>
     <a href="#pabx-queues-panel">Filas</a>
     <a href="#pabx-history">Histórico CDR</a>
   </nav>
+  {% endif %}
   {% include "_pabx_overview.html" %}
+  {% if not tv_overview %}
   <div id="pabx-team" data-pabx-panel hidden>
   <section class="pabx-panel pabx-roster" aria-labelledby="extensions-heading">
     <div class="pabx-section-heading">
@@ -163,9 +179,9 @@
     <p class="muted">Histórico disponível após a confirmação do escopo CDR na configuração da integração.</p>
     {% endif %}
   </section>
+  {% endif %}
 </main>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>
-<script src="{{ url_for('static', filename='pabx-overview.js') }}"></script>
-<script src="{{ url_for('static', filename='pabx.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='pabx.js') }}"></script>
 </body>
 </html>

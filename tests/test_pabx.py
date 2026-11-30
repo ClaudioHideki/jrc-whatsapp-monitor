@@ -430,6 +430,29 @@ class RouteTests(unittest.TestCase):
         self.assertIn(b"Ramal 102", queues.data)
         self.assertIn(b"Bruno Teste", queues.data)
 
+    def test_tv_overview_uses_the_authenticated_site_snapshot_with_read_only_markup(self):
+        path = "/tv/pabx?visao=geral"
+        self.assertEqual(self.client.get(path).location, "/login?tv=pabx")
+        self.sign_in("viewer")
+        self.assertEqual(self.client.get(path).location, "/dashboard")
+        self.assertEqual(self.client.get("/api/pabx/status").status_code, 403)
+        self.sign_in()
+        monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
+        monitor._collect()
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
+            response = self.client.get(path)
+            snapshot = self.client.get("/api/pabx/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertIn(b'pabx-dashboard-tv', response.data)
+        self.assertIn(b'data-status-url="/api/pabx/status"', response.data)
+        self.assertIn(b'data-revision="1"', response.data)
+        self.assertNotIn(b'data-csrf=', response.data)
+        self.assertNotIn(b'pabx-history-form', response.data)
+        self.assertNotIn(PROFILE.password.encode(), response.data)
+        self.assertEqual(snapshot.json["revision"], 1)
+        self.assertNotIn("calls", snapshot.json["data"])
+
     def test_tv_renders_all_40_extensions_even_with_an_old_page_parameter(self):
         self.sign_in()
         self.provider.directory = EXTENSIONS + [

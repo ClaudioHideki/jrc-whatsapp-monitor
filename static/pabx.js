@@ -1,3 +1,5 @@
+import "./pabx-overview.js";
+
 (() => {
   const dashboard = document.querySelector("[data-status-url]");
   if (!dashboard) return;
@@ -290,6 +292,7 @@
     byId("pabx-time").textContent = lastSuccess ? formatTime.format(new Date(lastSuccess)) : "—";
     byId("pabx-progress").hidden = !collecting || networkError;
     dashboard.dispatchEvent(new CustomEvent("pabx:snapshot", { detail: { snapshot: current, networkError } }));
+    if (!search) return;
     const renderKey = data ? lastSuccess : "empty";
     if (renderKey === lastRendered) return;
     lastRendered = renderKey;
@@ -303,14 +306,30 @@
     renderQueues(data?.queues);
   }
 
+  function retryDelay(value) {
+    if (!value) return 0;
+    const milliseconds = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+    return Number.isFinite(milliseconds) ? Math.min(Math.max(milliseconds, 0), 2147483647) : 0;
+  }
+
   async function poll() {
+    let delay = 0;
     try {
       const response = await fetch(dashboard.dataset.statusUrl, { cache: "no-store", signal: AbortSignal.timeout(10000) });
       if (response.status === 401) {
         window.location.reload();
         return;
       }
-      if (!response.ok) throw new Error("unavailable");
+      if (response.status === 403) {
+        snapshot = { state: "forbidden" };
+        renderStatus(snapshot);
+        return;
+      }
+      if (!response.ok) {
+        delay = retryDelay(response.headers.get("Retry-After"));
+        if (response.status === 429) delay = Math.max(delay, 15000);
+        throw new Error("unavailable");
+      }
       const result = await response.json();
       if (String(result.revision) !== dashboard.dataset.revision) {
         window.location.reload();
@@ -320,14 +339,18 @@
       renderStatus(snapshot);
     } catch {
       renderStatus(snapshot, true);
+    } finally {
+      window.setTimeout(poll, Math.max(delay, 1000 * (snapshot?.poll_seconds || 5)));
     }
-    window.setTimeout(poll, 1000 * (snapshot?.poll_seconds || 5));
   }
 
   function filterExtensions() {
     extensionPage = 1;
     renderExtensions();
   }
+
+  poll();
+  if (!search) return;
 
   search.addEventListener("input", filterExtensions);
   for (const button of stateFilters) {
@@ -341,7 +364,6 @@
   extensionNext.addEventListener("click", () => { extensionPage += 1; renderExtensions(); });
   renderExtensions();
   renderQueues();
-  poll();
 
   const historyForm = byId("pabx-history-form");
   if (!historyForm) return;

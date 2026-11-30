@@ -465,6 +465,13 @@ def register_pabx(app, login_required, login_user, login_password):
         }
         data = snapshot["data"] or {}
         view = request.args.get("visao", "ramais")
+        if view == "geral":
+            profile, _, monitor = service.current() if service else (PABXProfile(), 0, None)
+            return render_template(
+                "pabx.html", tv_overview=True, revision=snapshot["revision"],
+                cdr_enabled=bool(monitor and monitor.client.config.cdr_customer),
+                http_mode=profile.url.startswith("http://"),
+            )
         if view not in ("ramais", "indicadores", "filas"):
             view = "ramais"
         extensions = data.get("extensions", [])

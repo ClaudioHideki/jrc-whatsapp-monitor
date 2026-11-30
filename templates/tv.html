@@ -22,6 +22,7 @@
   <main class="tv-main">
     <nav class="tv-nav tv-sections" aria-label="Seções do monitoramento">
       {% if mode == 'pabx' %}
+      <a href="{{ url_for('pabx.tv', visao='geral') }}">Visão geral</a>
       <a href="{{ url_for('pabx.tv') }}" {% if view == 'ramais' %}aria-current="page"{% endif %}>Ramais</a>
       <a href="{{ url_for('pabx.tv', visao='indicadores') }}" {% if view == 'indicadores' %}aria-current="page"{% endif %}>Indicadores e gráficos</a>
       <a href="{{ url_for('pabx.tv', visao='filas') }}" {% if view == 'filas' %}aria-current="page"{% endif %}>Filas</a>
