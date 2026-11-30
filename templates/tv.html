@@ -24,7 +24,7 @@
       {% if mode == 'pabx' %}
       <a href="{{ url_for('pabx.tv', visao='geral') }}">Visão geral</a>
       <a href="{{ url_for('pabx.tv') }}" {% if view == 'ramais' %}aria-current="page"{% endif %}>Ramais</a>
-      <a href="{{ url_for('pabx.tv', visao='indicadores') }}" {% if view == 'indicadores' %}aria-current="page"{% endif %}>Indicadores e gráficos</a>
+      <a href="{{ url_for('pabx.tv', visao='graficos') }}" {% if view == 'graficos' %}aria-current="page"{% endif %}>Indicadores e gráficos</a>
       <a href="{{ url_for('pabx.tv', visao='filas') }}" {% if view == 'filas' %}aria-current="page"{% endif %}>Filas</a>
       <a href="{{ url_for('pabx.tv_history') }}" {% if view == 'historico' %}aria-current="page"{% endif %}>Histórico CDR</a>
       {% else %}

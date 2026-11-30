@@ -31,7 +31,7 @@
   </ul>
   {% else %}<p>{{ 'Nenhum ramal encontrado.' if snapshot.data else 'Aguardando dados de ramais.' }}</p>{% endif %}
 </section>
-{% elif view == 'indicadores' %}
+{% elif view == 'graficos' %}
 {% set cards = [('total', 'Ramais', 'blue'), ('queues', 'Filas', 'blue'), ('active_calls', 'Chamadas ativas', 'blue'),
   ('extensions_in_call', 'Ramais em ligação', 'blue'), ('available', 'Livres', 'good'), ('busy', 'Ocupados', 'orange'),
   ('ringing', 'Tocando', 'warn'), ('registered', 'Registrados', 'good'), ('unregistered', 'Não registrados', 'error'),

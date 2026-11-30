@@ -413,7 +413,7 @@ class RouteTests(unittest.TestCase):
         with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
             result = self.client.get(path)
             free = self.client.get(f"{path}?status=available")
-            charts = self.client.get(f"{path}?visao=indicadores")
+            charts = self.client.get(f"{path}?visao=graficos")
             queues = self.client.get(f"{path}?visao=filas")
 
         self.assertEqual(result.status_code, 200)
@@ -441,10 +441,13 @@ class RouteTests(unittest.TestCase):
         monitor._collect()
         with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
             response = self.client.get(path)
+            legacy_overview = self.client.get("/tv/pabx?visao=indicadores")
             snapshot = self.client.get("/api/pabx/status")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertIn(b'pabx-dashboard-tv', response.data)
+        self.assertEqual(legacy_overview.status_code, 200)
+        self.assertIn(b'pabx-dashboard-tv', legacy_overview.data)
         self.assertIn(b'data-status-url="/api/pabx/status"', response.data)
         self.assertIn(b'data-revision="1"', response.data)
         self.assertNotIn(b'data-csrf=', response.data)
