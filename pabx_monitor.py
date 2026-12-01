@@ -133,7 +133,12 @@ def operational_status(query, account):
     if nonnegative_int(extensions.get("total")) not in (None, len(live_items)):
         raise PABXError("upstream_response")
     live_queues = check_scope(object_rows(queue_live.get("queues")), "accountcode", account)
-    live_queue_codes = {label(item.get("name")) for item in live_queues}
+    live_queue_codes = {}
+    for item in live_queues:
+        code = label(item.get("name"))
+        if not code:
+            raise PABXError("upstream_response")
+        live_queue_codes[code] = None if code in live_queue_codes else nonnegative_int(item.get("id"))
 
     status_map = live.get("statusMap")
     if isinstance(status_map, dict):
@@ -231,6 +236,7 @@ def operational_data(client, stop):
         queue_results.append({
             "code": code, "name": name, "strategy": label(queue.get("strategy")),
             "monitored": code in live_queue_codes,
+            "provider_id": live_queue_codes.get(code),
             "members": members,
         })
 
@@ -324,7 +330,35 @@ def recording_filename(row, extensions):
     return f"gravacao-{stamp}_ramal-{ramal}"
 
 
-def cdr_data(client, start, end, stop, recording_key, extensions):
+def cdr_identity(row, extensions, people):
+    inbound = label(row.get("direcao")).casefold() == "entrada"
+    fields = ("canal2", "destino", "canal", "origem") if inbound else ("canal", "origem", "canal2", "destino")
+    alias = ""
+    for field in fields:
+        value = label(row.get(field))
+        match = re.fullmatch(r"(?:PJSIP|SIP)/(.+)-[a-f0-9]{8}", value, re.I)
+        candidate = extensions.get(key(value)) or (extensions.get(match[1]) if match else None)
+        if candidate:
+            alias = candidate
+            break
+    candidates = [p for p in people if p.get("extension") == alias] if alias else []
+    person = candidates[0] if len(candidates) == 1 else {}
+    return {
+        "extension": alias,
+        "person": person.get("name", ""),
+        "current_queues": [q["code"] for q in person.get("queues", [])],
+    }
+
+
+def cdr_duration(row):
+    value = row.get("tempo_total")
+    if isinstance(value, str) and re.fullmatch(r"\d{1,5}:[0-5]\d:[0-5]\d", value.strip()):
+        return value.strip()
+    # A bare number is not assigned a unit without confirming the provider contract.
+    return ""
+
+
+def cdr_data(client, start, end, stop, recording_key, extensions, people=()):
     payload = {
         "datainicial": start.isoformat(), "datafinal": end.isoformat(),
         "horainicial": "00:00", "horafinal": "23:59", "paginacao": 10,
@@ -357,6 +391,8 @@ def cdr_data(client, start, end, stop, recording_key, extensions):
             "direction": cdr_value(row.get("direcao")),
             "recording": bool(row.get("arquivo_audio")),
             "recording_id": recording_id,
+            **cdr_identity(row, extensions, people),
+            "duration": cdr_duration(row),
         })
     ids = Counter(row["uniqueid"] for row in entries if row["uniqueid"])
     for row in entries:
@@ -453,7 +489,8 @@ class PABXMonitor:
                 if cached and cached[0] == period and time.monotonic() < cached[1]:
                     return cached[2]
                 extensions = self._recording_extensions
-            rows, recordings = cdr_data(self.client, start, end, self._stop, self._recording_key, extensions)
+                people = (self._data or {}).get("extensions", []) if self._error is None else []
+            rows, recordings = cdr_data(self.client, start, end, self._stop, self._recording_key, extensions, people)
             with self._state_lock:
                 if self._error in self.BLOCKED_DATA_ERRORS:
                     raise PABXError(self._error)

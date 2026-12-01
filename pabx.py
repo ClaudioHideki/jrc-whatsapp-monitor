@@ -204,7 +204,23 @@ class PABXClient:
         if self.config.uses_http:
             allowed_get = method == "GET" and resource in self.HTTP_READ_RESOURCES
             allowed_cdr = method == "POST" and resource == "relatorio-cdr/search" and self.config.cdr_customer
-            if not (allowed_get or allowed_cdr):
+            allowed_queue = (
+                method == "POST" and resource == "dashboard-queue/search"
+                and params == {"accountcode": self.config.account}
+                and isinstance(payload, dict) and set(payload) == {"queue"}
+                and isinstance(payload["queue"], list) and 0 < len(payload["queue"]) <= 200
+                and all(type(item) is int and item > 0 for item in payload["queue"])
+            )
+            allowed_report = (
+                method == "POST" and resource == "relatorio-fila/search" and payload is None
+                and isinstance(params, dict) and {"r_tp", "di", "df"} <= set(params)
+                and set(params) <= {"r_tp", "di", "df", "fila"}
+                and params.get("r_tp") in ("vc", "vcab", "ted", "teh")
+                and isinstance(params.get("di"), str) and params["di"] == params["df"]
+                and len(params["di"]) == 10
+                and ("fila" not in params or isinstance(params["fila"], str) and 0 < len(params["fila"]) <= 150)
+            )
+            if not (allowed_get or allowed_cdr or allowed_queue or allowed_report):
                 raise PABXError("http_read_only")
         path = "/api/v1/admin/" + resource
         token = self._access_token(deadline=deadline)

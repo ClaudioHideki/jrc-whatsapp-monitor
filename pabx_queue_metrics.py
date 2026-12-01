@@ -1,0 +1,136 @@
+"""Read-only PABX queue metrics. Unknown scope or units never become zeros."""
+import re
+import time
+from datetime import datetime, timedelta, timezone
+
+from pabx import PABXError, nonnegative_int
+
+
+def duration_seconds(value):
+    # The documentation does not establish a unit for bare numeric TME/TTE.
+    if not isinstance(value, str):
+        return None
+    m = re.fullmatch(r"(\d{1,5}):([0-5]\d):([0-5]\d)", value.strip())
+    return int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) if m else None
+
+
+def confirmed_queues(queues, selected=()):
+    if not isinstance(queues, list):
+        return None
+    by_code = {q['code']: q for q in queues if isinstance(q, dict) and isinstance(q.get('code'), str)}
+    if len(by_code) != len(queues) or not by_code:
+        return None
+    wanted = set(selected) if selected else set(by_code)
+    if not wanted <= set(by_code):
+        return None
+    result = [by_code[code] for code in sorted(wanted)]
+    ids = [nonnegative_int(q.get('provider_id')) for q in result]
+    if any(i is None or i == 0 for i in ids) or len(ids) != len(set(ids)):
+        return None
+    return result
+
+
+def echoed_scope(values, queues, account):
+    if not isinstance(values, list) or not values:
+        return False
+    names = {str(q['code']) for q in queues}
+    ids = {str(q['provider_id']) for q in queues}
+    found = []
+    for v in values:
+        if isinstance(v, dict):
+            if v.get('accountcode') is not None and str(v['accountcode']).strip() != account:
+                return False
+            name, ident = v.get('name'), v.get('id')
+            if name is not None and ident is not None:
+                if not any(str(q['code']) == str(name) and str(q['provider_id']) == str(ident) for q in queues):
+                    return False
+            v = name if name is not None else ident
+        if type(v) not in (int, str):
+            return False
+        found.append(str(v))
+    return len(found) == len(queues) and set(found) in (names, ids)
+
+
+def waiting_metrics(client, queues, selected=(), deadline=None):
+    empty = {'waiting': None, 'longest_wait': None}
+    scope = confirmed_queues(queues, selected)
+    if scope is None:
+        return empty
+    account = client.config.account
+    try:
+        response = client.query('POST', 'dashboard-queue/search', params={'accountcode': account},
+                                payload={'queue': [q['provider_id'] for q in scope]}, deadline=deadline)
+        payload = response.get('payload')
+        filters = payload.get('filters') if isinstance(payload, dict) else None
+        if response.get('status') != 'success' or not isinstance(filters, dict):
+            return empty
+        if payload.get('status') != 'ok' or not echoed_scope(filters.get('queues'), scope, account):
+            return empty
+        if filters.get('accountcode') is not None and str(filters['accountcode']).strip() != account:
+            return empty
+        if 'totalQueues' in response and nonnegative_int(response['totalQueues']) != len(scope):
+            return empty
+        waiting = nonnegative_int(response.get('waitingCalls'))
+        # A positive longest wait is not documented. Never substitute call duration or qtimeout.
+        return {'waiting': waiting, 'longest_wait': 0 if waiting == 0 else None}
+    except PABXError:
+        return empty
+
+
+def report_rows(client, kind, scope, day, single, deadline):
+    params = {'r_tp': kind, 'di': day, 'df': day}
+    if single:
+        params['fila'] = scope[0]['code']
+    response = client.query('POST', 'relatorio-fila/search', params=params, deadline=deadline)
+    if response.get('tipo') != kind or not echoed_scope(response.get('filas'), scope, client.config.account):
+        return []
+    rows = response.get('dados')
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return []
+    # Do not infer aggregation when the response describes multiple queues or periods.
+    result = []
+    for row in rows:
+        normal = {str(k).casefold(): v for k, v in row.items()}
+        if len(normal) != len(row):
+            return []
+        if normal.get('accountcode') is not None and str(normal['accountcode']).strip() != client.config.account:
+            return []
+        if normal.get('fila') is not None and (not single or str(normal['fila']) != scope[0]['code']):
+            return []
+        if normal.get('data') is not None and str(normal['data']) != day:
+            return []
+        result.append(normal)
+    return result
+
+
+def daily_metrics(client, queues, selected=()):
+    empty = {'abandoned': None, 'average_wait': None, 'hourly_wait': [None] * 24}
+    scope = confirmed_queues(queues, selected)
+    if scope is None or (len(scope) != len(queues) and len(scope) != 1):
+        return empty
+    day = datetime.now(timezone(timedelta(hours=-3))).date().isoformat()
+    single = len(scope) == 1
+    deadline = time.monotonic() + 45
+    for kind in ('vc', 'vcab', 'ted', 'teh'):
+        if kind == 'vcab' and empty['abandoned'] is not None:
+            continue
+        try:
+            rows = report_rows(client, kind, scope, day, single, deadline)
+        except PABXError:
+            continue
+        if kind in ('vc', 'vcab') and len(rows) == 1:
+            empty['abandoned'] = nonnegative_int(rows[0].get('abandonadas'))
+        elif kind == 'ted' and len(rows) == 1:
+            empty['average_wait'] = duration_seconds(rows[0].get('tme'))
+        elif kind == 'teh':
+            hours = {}
+            for row in rows:
+                raw = row.get('hora')
+                match = re.fullmatch(r'([01]?\d|2[0-3])(?::00(?::00)?)?', str(raw))
+                hour = int(match[1]) if match else None
+                if hour is None or hour in hours:
+                    hours = {}
+                    break
+                hours[hour] = duration_seconds(row.get('tme'))
+            empty['hourly_wait'] = [hours.get(h) for h in range(24)]
+    return empty

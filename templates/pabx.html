@@ -7,7 +7,7 @@
   <noscript><meta http-equiv="refresh" content="0;url={{ url_for('pabx.tv') }}"></noscript>
   <script id="tv-fallback" src="{{ url_for('static', filename='tv-fallback.js') }}" data-monitor="pabx" data-tv-url="{{ url_for('pabx.tv') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css', v='20261201-2') }}">
 </head>
 <body class="pabx-dashboard{{ ' pabx-dashboard-tv' if tv_overview else '' }}">
 <header class="topbar">
@@ -19,7 +19,7 @@
     </div>
   </div>
   <div class="actions">
-    <div class="top-meta pabx-header-status">Última coleta válida <strong id="pabx-time">—</strong></div>
+    <div class="top-meta pabx-header-status">Última coleta válida <strong id="pabx-time">—</strong><small class="pabx-ui-version">TV / CDR 20261201-2</small></div>
     {% if tv_overview %}
     <a href="{{ url_for('pabx.page') }}" data-overview-mode-link class="top-link">Painel completo</a>
     {% else %}
@@ -34,7 +34,7 @@
   </div>
 </header>
 <main class="container pabx" data-status-url="{{ url_for('pabx.status') }}" data-revision="{{ revision }}"
-      data-cdr-url="{{ url_for('pabx.history') }}"{% if not tv_overview %} data-export-url="{{ url_for('pabx.export_history') }}"
+      data-queue-metrics-url="{{ url_for('pabx.queue_metrics') }}" data-cdr-url="{{ url_for('pabx.history') }}"{% if not tv_overview %} data-export-url="{{ url_for('pabx.export_history') }}"
       data-recording-url="{{ url_for('pabx.recording', recording_id='RECORDING_ID') }}"
       data-recordings-zip-url="{{ url_for('pabx.recordings_zip') }}" data-csrf="{{ csrf }}"{% endif %}>
   {% if not tv_overview %}{% include "_monitor_nav.html" %}{% endif %}
@@ -140,31 +140,39 @@
   </section>
 
   <section class="pabx-panel" id="pabx-history" data-pabx-panel hidden aria-labelledby="history-heading">
-    <h2 id="history-heading">Histórico CDR</h2>
+    <div class="pabx-history-header"><div><h2 id="history-heading">Histórico de chamadas</h2><p class="muted">Consulte registros e ouça gravações.</p></div>
+    {% if cdr_enabled %}<div class="pabx-history-actions"><button class="clear-btn" id="pabx-export" type="button" disabled>Exportar CSV</button><button class="clear-btn" id="pabx-recordings-zip" type="button" disabled>Baixar gravações (ZIP)</button></div>{% endif %}</div>
     {% if cdr_enabled %}
     <form class="pabx-filters" id="pabx-history-form">
       <label>De <input name="start" type="date" required></label>
       <label>Até <input name="end" type="date" required></label>
+      <label>Pessoa ou ramal <input name="search" type="search" maxlength="150" placeholder="Nome, ramal ou final do número"></label>
+      <label>Equipe <select disabled data-fixed-disabled title="A API não fornece vínculo histórico por equipe"><option>Não informada</option></select></label>
+      <label>Fila atual do ramal <select name="queue"><option value="">Todas</option></select></label>
+      <label>Ordenação <select name="order"><option value="newest">Mais recentes primeiro</option><option value="oldest">Mais antigos primeiro</option></select></label>
       <label>Situação <select name="status"><option value="">Todas</option></select></label>
       <label>Direção <select name="direction"><option value="">Todas</option></select></label>
       <label class="pabx-recording-filter"><input name="recording_only" type="checkbox"> Somente com gravação</label>
       <button class="pabx-action" type="submit">Consultar</button>
-      <button class="clear-btn" id="pabx-export" type="button" disabled>Exportar CSV</button>
+      <button class="clear-btn" id="pabx-history-clear" type="button">Limpar filtros</button>
     </form>
     <p class="muted" id="pabx-history-message" role="status">Selecione um período de até 31 dias e consulte os registros.</p>
     <div id="pabx-history-results" hidden>
-      <div class="pabx-history-totals">
-        <div><strong data-cdr-status="atendida">—</strong> <span>Registros atendidos</span></div>
-        <div><strong data-cdr-status="não atendida">—</strong> <span>Registros não atendidos</span></div>
-        <button class="clear-btn" id="pabx-recordings-zip" type="button" disabled>Baixar gravações (ZIP)</button>
+      <div class="pabx-history-totals pabx-history-kpis">
+        <div data-kind="all"><span>Registros CDR</span><strong data-cdr-status="all">—</strong></div>
+        <div data-kind="answered"><span>Atendidos</span><strong data-cdr-status="atendida">—</strong></div>
+        <div data-kind="missed"><span>Não atendidos</span><strong data-cdr-status="não atendida">—</strong></div>
+        <div data-kind="failure"><span>Falhas</span><strong data-cdr-status="failure">—</strong></div>
       </div>
-      <div class="pabx-charts">
+      <p class="muted">Contagem de registros CDR; uma chamada pode gerar mais de um registro. Falhas são apenas situações explicitamente identificadas como falha.</p>
+      <details class="pabx-history-charts"><summary>Distribuição por situação e direção</summary><div class="pabx-charts">
         <div><h3>Registros por situação</h3><div id="pabx-status-chart"></div></div>
         <div><h3>Registros por direção</h3><div id="pabx-direction-chart"></div></div>
-      </div>
+      </div></details>
+      <h3>Registros do período</h3>
       <div class="pabx-table-wrap" tabindex="0" aria-label="Tabela de registros CDR">
         <table class="client-table pabx-table pabx-cdr-table">
-          <thead><tr><th scope="col">Data no PABX</th><th scope="col">Identificador CDR</th><th scope="col">Origem</th><th scope="col">Destino</th><th scope="col">Situação</th><th scope="col">Direção</th><th scope="col">Gravação</th></tr></thead>
+          <thead><tr><th scope="col">Data e hora</th><th scope="col">Pessoa / ramal</th><th scope="col">Origem → destino</th><th scope="col">Situação</th><th scope="col">Direção</th><th scope="col">Duração total</th><th scope="col">Gravação</th></tr></thead>
           <tbody id="pabx-records"></tbody>
         </table>
       </div>
@@ -182,6 +190,6 @@
   {% endif %}
 </main>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>
-<script type="module" src="{{ url_for('static', filename='pabx.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261201-2') }}"></script>
 </body>
 </html>

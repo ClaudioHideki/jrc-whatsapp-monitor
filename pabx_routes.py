@@ -19,6 +19,7 @@ from flask import Blueprint, Response, flash, jsonify, redirect, render_template
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from pabx import PABXError
+from pabx_queue_metrics import waiting_metrics, daily_metrics
 from pabx_store import PABXProfile, PABXService
 from tv_views import paginate
 
@@ -131,10 +132,10 @@ def cdr_csv(rows):
     output = io.StringIO(newline="")
     writer = csv.writer(output, delimiter=";")
     writer.writerow(("Data", "Identificador CDR", "Ocorrências do ID no período", "Origem", "Destino",
-                     "Situação", "Direção", "Referência de gravação"))
+                     "Situação", "Direção", "Referência de gravação", "Pessoa", "Ramal", "Duração total (HH:MM:SS)"))
     for row in rows:
         fields = ("date", "uniqueid", "id_occurrences", "source", "destination", "status", "direction")
-        writer.writerow([csv_cell(row[field]) for field in fields] + ["Sim" if row["recording"] else ""])
+        writer.writerow([csv_cell(row[field]) for field in fields] + ["Sim" if row["recording"] else ""] + [csv_cell(row.get(k, "")) for k in ("person", "extension", "duration")])
     return Response(
         "\ufeff" + output.getvalue(), content_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="pabx-cdr.csv"'},
@@ -504,6 +505,34 @@ def register_pabx(app, login_required, login_user, login_password):
             updated=datetime.fromisoformat(snapshot["last_success"]) if snapshot["last_success"] else None,
         )
 
+    @routes.post("/api/pabx/queue-metrics")
+    @api_auth
+    def queue_metrics():
+        filters = request.get_json(silent=True)
+        if not isinstance(filters, dict) or not 0 < (request.content_length or 0) <= 16384:
+            raise PABXError("filters")
+        codes, kind = filters.get("queues", []), filters.get("kind")
+        if (kind not in ("live", "daily") or not isinstance(codes, list) or len(codes) > 200
+                or any(not isinstance(c, str) or not c or len(c) > 150 for c in codes)
+                or len(codes) != len(set(codes))):
+            raise PABXError("filters")
+        _, _, monitor = service.current() if service else (None, 0, None)
+        if monitor is None:
+            raise PABXError("configuration")
+        snapshot = monitor.snapshot()
+        if snapshot["state"] != "connected" or snapshot["stale"]:
+            raise PABXError("unavailable")
+        queues = (snapshot.get("data") or {}).get("queues", [])
+        known = {q["code"] for q in queues}
+        if not set(codes) <= known:
+            raise PABXError("filters")
+        # No unverified queue identifiers, no raw provider payload, no mutation.
+        result = waiting_metrics(monitor.client, queues, codes) if kind == "live" else daily_metrics(monitor.client, queues, codes)
+        after = monitor.snapshot()
+        if service.current()[2] is not monitor or after["state"] != "connected" or after["stale"]:
+            raise PABXError("config_changed")
+        return jsonify(result)
+
     def read_history(filters):
         _, _, monitor = service.current() if service else (None, 0, None)
         if monitor is None:
@@ -512,14 +541,30 @@ def register_pabx(app, login_required, login_user, login_password):
         rows = monitor.history(start, end)
         if service.current()[2] is not monitor:
             raise PABXError("config_changed")
+        search = filters.get("search", "")
+        queue = filters.get("queue", "")
+        order = filters.get("order", "newest")
+        if any(not isinstance(v, str) or len(v) > 150 for v in (search, queue, order)) or order not in ("newest", "oldest"):
+            raise PABXError("filters")
+        snapshot = monitor.snapshot()
+        queue_options = [{"code": q["code"], "name": q["name"]} for q in (snapshot.get("data") or {}).get("queues", [])] if snapshot["state"] == "connected" and not snapshot["stale"] else []
+        if queue and queue not in {q["code"] for q in queue_options}:
+            raise PABXError("filters")
+        term = search.strip().casefold()
         selected = [
             row for row in rows
             if (not status or row["status"].casefold() == status)
             and (not direction or row["direction"].casefold() == direction)
             and (not recording_only or row["recording"])
+            and (not queue or queue in row.get("current_queues", []))
+            and (not term or any(term in str(row.get(k, "")).casefold() for k in ("person", "extension", "source", "destination", "uniqueid")))
         ]
+        # Preserve API order for legacy callers; the new screens specify sorting.
+        if "order" in filters:
+            selected.sort(key=lambda r: r["date"].replace("T", " "), reverse=order == "newest")
         return dict(
             records=selected,
+            queues=queue_options,
             statuses=sorted({row["status"] for row in rows if row["status"]}, key=str.casefold),
             directions=sorted({row["direction"] for row in rows if row["direction"]}, key=str.casefold),
         )
@@ -552,7 +597,8 @@ def register_pabx(app, login_required, login_user, login_password):
                     raise PABXError("csrf")
                 if not cdr_enabled:
                     raise PABXError("cdr_disabled")
-                filters = {field: request.form.get(field, "") for field in ("start", "end", "status", "direction")}
+                filters = {field: request.form.get(field, "") for field in ("start", "end", "status", "direction", "search", "queue")}
+                filters["order"] = request.form.get("order", "newest")
                 filters["recording_only"] = request.form.get("recording_only") == "1"
                 result = read_history(filters)
                 rows = result["records"]

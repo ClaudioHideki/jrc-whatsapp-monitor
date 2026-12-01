@@ -22,13 +22,13 @@
       ('waiting', 'Em espera', 'amber', '◷'),
       ('longest_wait', 'Maior espera', 'blue', '◴'),
       ('available', 'Disponíveis', 'green', '✓'),
-      ('ringing', 'Tocando', 'cyan', '◔'),
-      ('unregistered', 'Desconectados', 'neutral', '⊘')
+      ('abandoned', 'Abandonadas hoje', 'red', '×'),
+      ('average_wait', 'Espera média hoje', 'amber', '◷')
     ] %}
     <article data-tone="{{ tone }}" class="pabx-overview-metric">
       <span class="pabx-overview-icon" aria-hidden="true">{{ symbol }}</span>
       <div><h3>{{ title }}</h3><strong data-overview-metric="{{ key }}">—</strong>
-      {% if key in ['waiting', 'longest_wait'] %}<small>Não informado pela API</small>{% endif %}</div>
+      {% if key in ['waiting', 'longest_wait'] %}<small>Tempo real · filas</small>{% elif key in ['abandoned', 'average_wait'] %}<small>Relatório do dia</small>{% endif %}</div>
     </article>
     {% endfor %}
   </div>
@@ -71,10 +71,15 @@
       <div><span>{{ title }}</span><strong data-day-metric="{{ key }}">—</strong></div>
       {% endfor %}
     </div>
-    <p id="pabx-day-message" class="muted" role="status">{% if cdr_enabled %}Consulte os registros CDR do dia.{% else %}CDR indisponível para esta integração.{% endif %} Abandono e espera média não são informados.</p>
+    <p id="pabx-day-message" class="muted" role="status">{% if cdr_enabled %}Consulte os registros CDR do dia.{% else %}CDR indisponível para esta integração.{% endif %}</p>
     <div id="pabx-day-chart" class="pabx-day-chart" hidden>
       <h3>Registros recebidos por horário</h3>
       <div id="pabx-day-bars"></div>
+    </div>
+    <div id="pabx-wait-chart" class="pabx-day-chart">
+      <h3>Espera média por hora · filas</h3>
+      <p id="pabx-queue-metric-note" class="muted">Aguardando relatório confirmado.</p>
+      <div id="pabx-wait-bars" hidden></div>
     </div>
   </footer>
 </section>

@@ -199,3 +199,9 @@
   .tv-columns { display: block; margin: 0; }
   .tv-columns .tv-panel { width: 100%; margin: 0 0 8px; }
 }
+
+.tv-history-kpis {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:8px 0;}
+.tv-history-kpis > div {display:grid; gap:4px; color:white; background:#0b3262; padding:12px; border-radius:8px;}
+.tv-history-kpis > div:nth-child(2) {background:#087a42;}.tv-history-kpis > div:nth-child(3) {background:#8d6100;}.tv-history-kpis > div:nth-child(4) {background:#b81932;}
+.tv-history-kpis strong {font-size:26px; color:white;}.tv-recording audio {max-width:260px; width:100%;}
+@media(max-width:760px){.tv-history-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}

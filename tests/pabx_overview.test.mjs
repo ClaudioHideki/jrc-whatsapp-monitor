@@ -68,6 +68,7 @@ function renderHarness(tv) {
   const source = readFileSync(new URL("../static/pabx-overview.js", import.meta.url), "utf8").replace(/^import[^\n]+\n/, "");
   new Function("count", "overviewRows", "compactQueueName", "document", "window", "location", "Option", source)(count, overviewRows, compactQueueName, document, window, location, Option);
   const queues = Array.from({length:9}, (_, i) => ({code: String(i+1), name:"Fila "+(i+1)+" (0800 123 4567)", monitored:true, members:[]}));
+  queues[0].members = [{name:"Pessoa teste", extension:"1501", status:"available", in_call:false, paused:false}];
   const extensions = rows.map((r,i)=>({...r,queues:[queues[i%9]]}));
   dashboard.emit("pabx:snapshot", {detail:{networkError:false,snapshot:{state:"connected",stale:false,last_success:"2026-11-30T20:00:00Z",company:"Fixture",data:{queues,extensions,indicators:{available:11,extensions_in_call:0,ringing:0,unregistered:29}}}}});
   return {byId,filters,queues,extensions};
@@ -78,6 +79,9 @@ test("TV renderer shows 11 active and all 9 queue cards, all 40 on demand, selec
   assert.equal(byId("pabx-overview-queues").children.length,9);
   assert.match(byId("pabx-overview-alert").textContent,/9 de 9 filas exibidas/);
   assert.equal(byId("pabx-overview-queues").children[0].children[0].title,"Fila 1 (0800 123 4567)");
+  const member = byId("pabx-overview-queues").children[0].children[2].children[0];
+  assert.match(member.children[0].textContent,/Pessoa teste · Ramal 1501/);
+  assert.equal(member.children[1].textContent,"Disponível");
   filters.find(f=>f.dataset.overviewFilter==="").emit("click");
   assert.equal(byId("pabx-overview-extensions").children.length,40);
   const check=byId("pabx-overview-queue-options").querySelectorAll("input")[0];

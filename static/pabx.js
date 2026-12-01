@@ -1,4 +1,4 @@
-import "./pabx-overview.js";
+import "./pabx-overview.js?v=20261201-2";
 
 (() => {
   const dashboard = document.querySelector("[data-status-url]");
@@ -374,7 +374,7 @@ import "./pabx-overview.js";
   const archiveFrame = byId("pabx-recordings-download");
   const previous = byId("pabx-prev");
   const next = byId("pabx-next");
-  const { start, end, status, direction, recording_only: recordingOnly } = historyForm.elements;
+  const { start, end, status, direction, search: historySearch, queue: historyQueue, order: historyOrder, recording_only: recordingOnly } = historyForm.elements;
   const pageSize = 25;
   let historyPage = 1;
   let queriedRecords = [];
@@ -404,20 +404,22 @@ import "./pabx-overview.js";
     player.pause();
     player.removeAttribute("src");
     player.load();
+    const detail = player.closest("tr.pabx-history-detail");
     player.remove();
+    if (detail) { detail.hidden = true; detail.firstElementChild.replaceChildren(); }
   }
 
-  function recordingCell(record) {
-    if (!record.recording_id) return cell(record.recording ? "Referência disponível" : "");
+  function recordingCell(record, detail) {
+    if (!record.recording_id) return cell(record.recording ? "Referência indisponível" : "Sem gravação");
     const container = element("td");
     const actions = element("div");
     actions.className = "pabx-recording-actions";
     const recordingUrl = dashboard.dataset.recordingUrl.replace("RECORDING_ID", record.recording_id);
-    const button = element("button", "Ouvir gravação");
+    const button = element("button", "▶ Ouvir");
     button.type = "button";
     button.className = "clear-btn";
     button.addEventListener("click", () => {
-      if (activeRecording?.parentElement === container) return;
+      if (activeRecording?.closest("tr") === detail) { stopRecording(); return; }
       stopRecording();
       const player = element("audio");
       player.className = "pabx-recording";
@@ -433,11 +435,22 @@ import "./pabx-overview.js";
         }
       });
       activeRecording = player;
-      container.append(player);
+      const host = detail.firstElementChild;
+      const playerWrap = element("div");
+      playerWrap.className = "pabx-player-wrap";
+      const speed = element("select");
+      speed.setAttribute("aria-label", "Velocidade de reprodução");
+      for (const rate of [0.75, 1, 1.25, 1.5, 2]) speed.append(new Option(rate + "×", String(rate)));
+      speed.value = "1";
+      speed.addEventListener("change", () => { player.playbackRate = Number(speed.value); });
+      playerWrap.append(player, speed);
+      // Audio is nested in a full-width row, with the browser's real seek and volume controls.
+      host.replaceChildren(playerWrap);
+      detail.hidden = false;
       player.play().catch(() => {});
     });
 
-    const download = element("button", "Baixar gravação");
+    const download = element("button", "↓ Baixar");
     download.type = "button";
     download.className = "clear-btn";
     download.addEventListener("click", () => {
@@ -475,14 +488,24 @@ import "./pabx-overview.js";
     const pages = Math.ceil(records.length / pageSize);
     historyResults.hidden = !pages;
     const startIndex = (historyPage - 1) * pageSize;
-    const tableRows = records.slice(startIndex, startIndex + pageSize).map((row) => {
-      const tr = element("tr");
+    const tableRows = records.slice(startIndex, startIndex + pageSize).flatMap((row) => {
+      const tr = element("tr"), detail = element("tr");
+      detail.className = "pabx-history-detail";
+      detail.hidden = true;
+      const detailCell = element("td"); detailCell.colSpan = 7; detail.append(detailCell);
       const id = row.id_occurrences > 1 ? `${row.uniqueid} (${row.id_occurrences} no período)` : row.uniqueid;
-      tr.append(...[row.date, id, row.source, row.destination, row.status, row.direction].map(cell), recordingCell(row));
-      return tr;
+      const person = cell([row.person, row.extension && `(${row.extension})`].filter(Boolean).join(" "));
+      person.title = "CDR: " + (id || "—");
+      const statusCell = cell("");
+      const statusValue = row.status.toLocaleLowerCase("pt-BR");
+      const statusTag = element("span", row.status || "Não informada"); statusTag.className = "pabx-history-status";
+      statusTag.dataset.kind = statusValue === "atendida" ? "answered" : statusValue === "não atendida" ? "missed" : ["falha", "failed"].includes(statusValue) ? "failure" : "other";
+      statusCell.replaceChildren(statusTag);
+      tr.append(cell(row.date), person, cell(`${row.source || "—"} → ${row.destination || "—"}`), statusCell, cell(row.direction), cell(row.duration), recordingCell(row, detail));
+      return row.recording_id ? [tr, detail] : [tr];
     });
     byId("pabx-records").replaceChildren(...tableRows);
-    byId("pabx-page").textContent = pages ? `Página ${historyPage} de ${pages}` : "";
+    byId("pabx-page").textContent = pages ? `${startIndex + 1}–${Math.min(startIndex + pageSize, records.length)} de ${records.length} registros · Página ${historyPage} de ${pages}` : "";
     previous.disabled = historyPage <= 1;
     next.disabled = historyPage >= pages;
   }
@@ -492,7 +515,10 @@ import "./pabx-overview.js";
     historyPage = 1;
     renderHistory();
     for (const total of historyResults.querySelectorAll("[data-cdr-status]")) {
-      const count = records.filter((row) => row.status.toLocaleLowerCase("pt-BR") === total.dataset.cdrStatus).length;
+      const count = total.dataset.cdrStatus === "all" ? records.length : records.filter((row) => {
+        const state = row.status.toLocaleLowerCase("pt-BR");
+        return total.dataset.cdrStatus === "failure" ? ["falha", "failed"].includes(state) : state === total.dataset.cdrStatus;
+      }).length;
       total.textContent = formatCount.format(count);
     }
     chart("pabx-status-chart", "status");
@@ -525,7 +551,7 @@ import "./pabx-overview.js";
 
   function controls(busy) {
     pending = busy;
-    for (const input of historyForm.elements) input.disabled = busy;
+    for (const input of historyForm.elements) input.disabled = busy || input.hasAttribute("data-fixed-disabled");
     updateDownloadButtons();
   }
 
@@ -563,13 +589,14 @@ import "./pabx-overview.js";
     controls(true);
     historyNotice("Consultando registros CDR…");
     try {
-      const { records: result, statuses, directions } = await (
+      const { records: result, statuses, directions, queues = [] } = await (
         await historyRequest(dashboard.dataset.cdrUrl, filters)
       ).json();
       queriedRecords = result;
       completedFilters = filters;
       options(status, statuses.map((name) => [name, name]), "Todas");
       options(direction, directions.map((name) => [name, name]), "Todas");
+      options(historyQueue, queues.map(q => [q.code, q.name]), "Todas");
       applyRecordingFilter();
     } catch (error) {
       historyNotice(messages[error.message] || "Falha ao consultar o histórico CDR.", true);
@@ -578,6 +605,13 @@ import "./pabx-overview.js";
     }
   });
 
+  byId("pabx-history-clear").addEventListener("click", () => {
+    if (pending) return;
+    const now = new Date(); end.value = dateInput(now); now.setDate(now.getDate() - 6); start.value = dateInput(now);
+    historySearch.value = ""; historyQueue.value = ""; status.value = ""; direction.value = ""; historyOrder.value = "newest"; recordingOnly.checked = false;
+    completedFilters = null; updateDownloadButtons(); historyResults.hidden = true; stopRecording();
+    historyForm.requestSubmit();
+  });
   previous.addEventListener("click", () => { historyPage -= 1; renderHistory(); });
   next.addEventListener("click", () => { historyPage += 1; renderHistory(); });
   exportButton.addEventListener("click", async () => {

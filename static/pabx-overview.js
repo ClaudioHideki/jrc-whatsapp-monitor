@@ -1,4 +1,4 @@
-import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs";
+import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-2";
 
 (() => {
   const byId = id => document.getElementById(id);
@@ -30,6 +30,16 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
   let cdrDay = "";
   let observedDay = "";
   let cdrPending = false;
+  let queueLive = {}, queueDaily = {};
+  let liveKey = "", reportKey = "", dailyCheckedAt = 0, cdrCheckedAt = 0;
+  let liveRequest = 0, dailyRequest = 0;
+  let liveInFlight = false, dailyInFlight = false;
+  let reportMessage = "Aguardando relatório confirmado.";
+  const fmtDuration = seconds => {
+    if (count(seconds) == null) return "—";
+    const hh = Math.floor(seconds / 3600);
+    return [hh, Math.floor(seconds / 60) % 60, seconds % 60].map(v => String(v).padStart(2, "0")).join(":");
+  };
 
   function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -117,8 +127,11 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
     };
     for (const metric of overview.querySelectorAll("[data-overview-metric]")) {
       const key = metric.dataset.overviewMetric;
-      const value = knownQueue ? count(live?.indicators?.[key]) : null;
-      metric.textContent = value == null ? "—" : number.format(scoped ? computed[key] : value);
+      const isLiveQueue = key === "waiting" || key === "longest_wait";
+      const isDailyQueue = key === "abandoned" || key === "average_wait";
+      const value = live && knownQueue ? count(isLiveQueue ? queueLive[key]
+        : isDailyQueue ? queueDaily[key] : scoped ? computed[key] : live.indicators?.[key]) : null;
+      metric.textContent = value == null ? "—" : ["longest_wait", "average_wait"].includes(key) ? fmtDuration(value) : number.format(value);
     }
     for (const filter of filters) {
       const state = filter.dataset.overviewFilter;
@@ -175,6 +188,16 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       title.title = queue.name;
       title.setAttribute("aria-label", queue.name);
       card.append(title, node("p", context.join(" · "), "muted"));
+      const memberList = node("ul", "", "pabx-overview-members");
+      for (const member of queue.members) {
+        const memberRow = node("li", "");
+        const [memberLabel, memberTone] = statuses[statusOf(member)] || statuses.unknown;
+        const memberBadge = node("span", member.paused === true ? "Pausado" : memberLabel, "pabx-state");
+        memberBadge.dataset.tone = member.paused === true ? "amber" : memberTone;
+        memberRow.append(node("span", [member.name, member.extension && "Ramal " + member.extension].filter(Boolean).join(" · ") || "Membro não identificado"), memberBadge);
+        memberList.append(memberRow);
+      }
+      if (queue.members.length) card.append(memberList);
       if (!queue.monitored) card.append(node("small", "Sem dados no painel operacional"));
       return card;
     }));
@@ -182,13 +205,90 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       ? "Coleta indisponível. Confira o estado da conexão acima."
       : !displayed.length ? "Nenhuma fila cadastrada para exibição."
         : displayed.some(queue => !queue.monitored) ? "Há filas sem dados no painel operacional."
-          : "A API não informa alertas por tempo de espera.";
+          : "Filas da coleta atual.";
     if (live && displayed.length) byId("pabx-overview-alert").textContent +=
       " " + number.format(displayed.length) + " de " + number.format(queues.length) + " filas exibidas.";
   }
 
+  function renderQueueReport() {
+    if (!dashboard.dataset.queueMetricsUrl) return;
+    const valid = !networkError && snapshot?.state === "connected" && !snapshot.stale;
+    for (const [key, value] of [["abandoned", queueDaily.abandoned], ["wait", queueDaily.average_wait]]) {
+      const metric = overview.querySelector('[data-day-metric="' + key + '"]');
+      if (metric) metric.textContent = !valid || count(value) == null ? "—" : key === "wait" ? fmtDuration(value) : number.format(value);
+    }
+    const values = valid && Array.isArray(queueDaily.hourly_wait) ? queueDaily.hourly_wait : [];
+    const bars = byId("pabx-wait-bars");
+    const show = values.length === 24 && values.some(value => count(value) != null);
+    bars.hidden = !show;
+    byId("pabx-queue-metric-note").textContent = valid ? reportMessage : "Coleta indisponível.";
+    if (!show) { bars.replaceChildren(); return; }
+    const max = Math.max(1, ...values.filter(v => count(v) != null));
+    bars.replaceChildren(...values.map((value, hour) => {
+      const item = node("div", "", "pabx-day-column");
+      const label = String(hour).padStart(2, "0") + "h";
+      const track = node("span", "", "pabx-day-track");
+      track.style.setProperty("--bar-height", (count(value) == null ? 0 : 100 * value / max) + "%");
+      item.title = label + ": " + fmtDuration(value);
+      item.append(node("span", count(value) == null ? "—" : fmtDuration(value).replace(/^00:/, ""), "pabx-bar-value"), track, node("small", label));
+      return item;
+    }));
+  }
+
+  async function requestQueueMetrics(kind, key) {
+    const generation = reportGeneration;
+    const sequence = kind === "live" ? ++liveRequest : ++dailyRequest;
+    if (kind === "live") liveInFlight = true; else dailyInFlight = true;
+    try {
+      const response = await fetch(dashboard.dataset.queueMetricsUrl, {
+        method: "POST", headers: {"Content-Type": "application/json"}, cache: "no-store",
+        body: JSON.stringify({kind, queues: [...selectedQueues]}), signal: AbortSignal.timeout(55000),
+      });
+      if (response.status === 401) { window.location.reload(); return; }
+      if (!response.ok) throw new Error("Filas indisponíveis");
+      const data = await response.json();
+      if (generation !== reportGeneration || sequence !== (kind === "live" ? liveRequest : dailyRequest)) return;
+      if (kind === "live") queueLive = data;
+      else {
+        queueDaily = data;
+        reportMessage = count(data.abandoned) != null || count(data.average_wait) != null || data.hourly_wait?.some(v => count(v) != null)
+          ? "Relatório de filas · hoje · horários e unidades confirmados pelo retorno. — = indisponível."
+          : "Relatório sem dados, escopo ou unidades confirmados. Nenhum valor estimado.";
+      }
+    } catch {
+      if (generation !== reportGeneration || sequence !== (kind === "live" ? liveRequest : dailyRequest)) return;
+      if (kind === "live") queueLive = {};
+      else { queueDaily = {}; reportMessage = "Não foi possível consultar o relatório de filas."; }
+    } finally {
+      if (sequence === (kind === "live" ? liveRequest : dailyRequest)) {
+        if (kind === "live") liveInFlight = false; else dailyInFlight = false;
+      }
+    }
+    render();
+    renderQueueReport();
+  }
+
+  function refreshQueueMetrics() {
+    if (!dashboard.dataset.queueMetricsUrl || overview.hidden || networkError || snapshot?.state !== "connected" || snapshot.stale) return;
+    const scope = JSON.stringify([...selectedQueues].sort());
+    const key = snapshot.last_success + scope;
+    if (liveKey !== key && !liveInFlight) {
+      liveKey = key;
+      queueLive = {};
+      requestQueueMetrics("live", key);
+    }
+    const day = dayFormat.format(new Date());
+    const report = day + scope;
+    if (!dailyInFlight && (reportKey !== report || Date.now() - dailyCheckedAt >= 300000)) {
+      if (reportKey !== report) queueDaily = {};
+      reportKey = report;
+      dailyCheckedAt = Date.now();
+      requestQueueMetrics("daily", report);
+    }
+  }
+
   function resetDaily(text) {
-    for (const item of overview.querySelectorAll("[data-day-metric]")) item.textContent = "—";
+    for (const item of overview.querySelectorAll("[data-day-metric]")) if (["received", "answered"].includes(item.dataset.dayMetric)) item.textContent = "—";
     byId("pabx-day-chart").hidden = true;
     byId("pabx-day-message").textContent = text;
   }
@@ -199,6 +299,7 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
     const day = dayFormat.format(new Date());
     cdrPending = true;
     dayRefresh.disabled = true;
+    cdrCheckedAt = Date.now();
     resetDaily("Consultando registros CDR…");
     try {
       const response = await fetch(dashboard.dataset.cdrUrl, {
@@ -237,7 +338,7 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
         track.style.setProperty("--bar-height", 100 * value / max + "%");
         track.setAttribute("aria-hidden", "true");
         bar.className = "pabx-sr-only";
-        item.append(bar, track, node("small", label));
+        item.append(bar, node("span", String(value), "pabx-bar-value"), track, node("small", label));
         return item;
       }));
       byId("pabx-day-chart").hidden = false;
@@ -247,12 +348,12 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
         "Consulta às " + new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date()) + " (Brasília).",
         unclassified ? number.format(unclassified) + " registros sem direção reconhecida fora dos totais." : "",
         missingHour ? number.format(missingHour) + " registros sem hora válida fora do gráfico." : "",
-        "Abandono e espera média não são informados.",
+        "Abandono e espera vêm do relatório de filas, quando confirmado.",
       ].filter(Boolean).join(" ");
     } catch {
       if (request !== reportGeneration) return;
       cdrDay = "";
-      resetDaily("Não foi possível consultar o CDR de hoje. Tente atualizar. Abandono e espera média não são informados.");
+      resetDaily("Não foi possível consultar o CDR de hoje. Tente atualizar.");
     } finally {
       cdrPending = false;
       dayRefresh.disabled = selectedQueues.size > 0;
@@ -265,13 +366,19 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       snapshot?.company !== event.detail.snapshot.company || networkError !== event.detail.networkError;
     snapshot = event.detail.snapshot;
     networkError = event.detail.networkError;
+    if (networkError || snapshot.state !== "connected" || snapshot.stale) {
+      queueLive = {}; queueDaily = {}; liveKey = ""; reportKey = "";
+      liveRequest += 1; dailyRequest += 1; liveInFlight = false; dailyInFlight = false;
+    }
     if (changed) render();
+    renderQueueReport();
+    refreshQueueMetrics();
     const day = dayFormat.format(new Date());
     if (cdrDay && (cdrDay !== day || accessErrors.has(snapshot.state))) {
       cdrDay = "";
       resetDaily("Atualize para consultar o CDR de hoje, quando a integração estiver disponível.");
     }
-    if (dayRefresh && selectedQueues.size === 0 && !overview.hidden && !networkError && snapshot.state === "connected" && !snapshot.stale && observedDay !== day) {
+    if (dayRefresh && selectedQueues.size === 0 && !overview.hidden && !networkError && snapshot.state === "connected" && !snapshot.stale && (observedDay !== day || Date.now() - cdrCheckedAt >= 300000)) {
       observedDay = day;
       loadDaily();
     }
@@ -287,6 +394,8 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
 
   function applyQueueScope() {
     reportGeneration += 1;
+    queueLive = {}; queueDaily = {}; liveKey = ""; reportKey = "";
+    liveRequest += 1; dailyRequest += 1; liveInFlight = false; dailyInFlight = false;
     cdrDay = "";
     observedDay = "";
     if (dayRefresh) dayRefresh.disabled = selectedQueues.size > 0;
@@ -295,6 +404,8 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       : "Consulte os registros CDR de entrada do dia.");
     updateModeLink();
     render();
+    renderQueueReport();
+    refreshQueueMetrics();
   }
   queueFilter.addEventListener("change", ({target}) => {
     if (target.type !== "checkbox") return;

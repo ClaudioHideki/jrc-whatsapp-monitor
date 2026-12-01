@@ -2,13 +2,17 @@
 {% from '_tv_components.html' import bars %}
 {% block content %}
 <section class="tv-panel" aria-labelledby="tv-history-title">
-  <h2 id="tv-history-title">Histórico CDR</h2>
+  <h2 id="tv-history-title">Histórico de chamadas</h2><p>Consulte registros e gravações.</p>
   {% if error %}<p class="tv-error" role="alert">{{ error }}</p>{% endif %}
   {% if cdr_enabled %}
   <form class="tv-history-form" id="tv-history-query" method="post" action="{{ url_for('pabx.tv_history') }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>De <input type="date" name="start" value="{{ filters.start }}" required></label>
     <label>Até <input type="date" name="end" value="{{ filters.end }}" required></label>
+    <label>Pessoa ou ramal <input name="search" value="{{ filters.search or '' }}" maxlength="150" placeholder="Nome, ramal ou final do número"></label>
+    <label>Equipe <select disabled><option>Não informada</option></select></label>
+    <label>Fila atual do ramal <select name="queue"><option value="">Todas</option>{% for q in (result.queues if result else []) %}<option value="{{ q.code }}" {% if filters.queue == q.code %}selected{% endif %}>{{ q.name }}</option>{% endfor %}</select></label>
+    <label>Ordenação <select name="order"><option value="newest">Mais recentes primeiro</option><option value="oldest" {% if filters.order == 'oldest' %}selected{% endif %}>Mais antigos primeiro</option></select></label>
     <label>Situação <select name="status"><option value="">Todas</option>
       {% for status in (result.statuses if result else []) %}<option {% if filters.status == status %}selected{% endif %}>{{ status }}</option>{% endfor %}
     </select></label>
@@ -29,7 +33,8 @@
 <section class="tv-panel tv-history-result" aria-labelledby="tv-history-result-title">
   <h2 id="tv-history-result-title">{{ page.total }} {{ 'registro CDR' if page.total == 1 else 'registros CDR' }}</h2>
   {% if page.total %}
-  <p>{{ status_totals['atendida'] }} atendidos · {{ status_totals['não atendida'] }} não atendidos · IDs repetidos são mantidos.</p>
+  <div class="tv-history-kpis"><div><span>Registros CDR</span><strong>{{ page.total }}</strong></div><div><span>Atendidos</span><strong>{{ status_totals['atendida'] }}</strong></div><div><span>Não atendidos</span><strong>{{ status_totals['não atendida'] }}</strong></div><div><span>Falhas</span><strong>{{ status_totals['falha'] + status_totals['failed'] }}</strong></div></div>
+  <p>Uma chamada pode gerar mais de um registro CDR. IDs repetidos são mantidos.</p>
   {% if recordings %}
   <form class="tv-zip" method="post" action="{{ url_for('pabx.recordings_zip') }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -43,14 +48,14 @@
   </div>
   <div class="tv-table-wrap" tabindex="0" aria-label="Registros CDR">
     <table class="tv-table tv-cdr-table">
-      <thead><tr><th scope="col">Data no PABX</th><th scope="col">Identificador CDR</th><th scope="col">Origem</th><th scope="col">Destino</th><th scope="col">Situação</th><th scope="col">Direção</th><th scope="col">Gravação</th></tr></thead>
+      <thead><tr><th scope="col">Data e hora</th><th scope="col">Pessoa / ramal</th><th scope="col">Origem → destino</th><th scope="col">Situação</th><th scope="col">Direção</th><th scope="col">Duração total</th><th scope="col">Gravação</th></tr></thead>
       <tbody>
       {% for row in page.rows %}
       <tr>
-        <td>{{ row.date or '—' }}</td><td>{{ row.uniqueid or '—' }}{% if row.id_occurrences and row.id_occurrences > 1 %} ({{ row.id_occurrences }}){% endif %}</td>
-        <td>{{ row.source or '—' }}</td><td>{{ row.destination or '—' }}</td><td>{{ row.status or '—' }}</td><td>{{ row.direction or '—' }}</td>
+        <td>{{ row.date or '—' }}</td><td title="CDR: {{ row.uniqueid }}">{{ row.person or '—' }}{% if row.extension %} ({{ row.extension }}){% endif %}</td>
+        <td>{{ row.source or '—' }} → {{ row.destination or '—' }}</td><td>{{ row.status or '—' }}</td><td>{{ row.direction or '—' }}</td><td>{{ row.duration or '—' }}</td>
         <td>{% if row.recording_id %}
-          <a href="{{ url_for('pabx.recording', recording_id=row.recording_id) }}">Ouvir</a> ·
+          <details class="tv-recording"><summary>Ouvir</summary><audio controls preload="none" src="{{ url_for('pabx.recording', recording_id=row.recording_id) }}"></audio></details>
           <a href="{{ url_for('pabx.recording', recording_id=row.recording_id, download=1) }}">Baixar</a>
         {% elif row.recording %}Referência disponível{% else %}—{% endif %}</td>
       </tr>
