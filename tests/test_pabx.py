@@ -1,4 +1,5 @@
 import base64
+import csv
 import io
 import json
 import sqlite3
@@ -611,6 +612,7 @@ class RouteTests(unittest.TestCase):
             )
 
     def test_recording_filter_and_csv_do_not_request_audio(self):
+        self.provider.cdr = [{**CDR[0], "tempo_total": "00:04:32"}, *CDR[1:]]
         self.service.save(PROFILE, 0)
         self.sign_in()
         dates_and_status = {**DATES, "status": "atendida"}
@@ -623,9 +625,20 @@ class RouteTests(unittest.TestCase):
             self.assertTrue(history.json["records"][0]["recording"])
             self.assertEqual(history.json["records"][0]["id_occurrences"], 2)
             exported = self.client.post("/api/pabx/cdr/export", json=filtered)
-            records = exported.get_data(as_text=True).splitlines()
-            self.assertEqual(len(records), 2)
-            self.assertTrue(records[1].endswith(";Sim"))
+            reader = csv.DictReader(io.StringIO(exported.get_data(as_text=True).lstrip("\ufeff")), delimiter=";")
+            records = list(reader)
+            self.assertEqual(reader.fieldnames, [
+                "Data", "Identificador CDR", "Ocorrências do ID no período", "Origem", "Destino",
+                "Situação", "Direção", "Referência de gravação", "Pessoa", "Ramal", "Duração total (HH:MM:SS)",
+            ])
+            self.assertEqual(len(records), 1)
+            record = records[0]
+            self.assertNotIn(None, record)
+            self.assertEqual(record["Referência de gravação"], "Sim")
+            self.assertEqual(record["Identificador CDR"], history.json["records"][0]["uniqueid"])
+            self.assertEqual(record["Pessoa"], history.json["records"][0]["person"])
+            self.assertEqual(record["Ramal"], history.json["records"][0]["extension"])
+            self.assertEqual(record["Duração total (HH:MM:SS)"], "00:04:32")
             invalid = self.client.post("/api/pabx/cdr", json={**filtered, "recording_only": "true"})
             self.assertEqual(invalid.status_code, 400)
             media.assert_not_called()
