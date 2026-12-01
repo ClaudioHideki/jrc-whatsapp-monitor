@@ -21,7 +21,7 @@ from imageio_ffmpeg import get_ffmpeg_exe
 from pabx import PABXError
 from pabx_queue_metrics import waiting_metrics, daily_metrics
 from pabx_store import PABXProfile, PABXService
-from tv_views import paginate
+from tv_views import paginate, tv_overview_context
 
 
 ERROR_STATUS = {
@@ -451,7 +451,7 @@ def register_pabx(app, login_required, login_user, login_password):
     @routes.get("/api/pabx/status")
     @api_auth
     def status():
-        return jsonify(dict(status_snapshot(), ui_version="20261201-4"))
+        return jsonify(dict(status_snapshot(), ui_version="20261201-5"))
 
     @routes.get("/tv/pabx")
     def tv():
@@ -467,12 +467,42 @@ def register_pabx(app, login_required, login_user, login_password):
         data = snapshot["data"] or {}
         view = request.args.get("visao", "ramais")
         if view in ("geral", "indicadores"):
-            profile, _, monitor = service.current() if service else (PABXProfile(), 0, None)
-            return render_template(
-                "pabx.html", tv_overview=True, revision=snapshot["revision"],
-                cdr_enabled=bool(monitor and monitor.client.config.cdr_customer),
-                http_mode=profile.url.startswith("http://"),
-            )
+            profile, current_revision, monitor = service.current() if service else (PABXProfile(), 0, None)
+            if request.args.get("modo") == "moderno":
+                return render_template(
+                    "pabx.html", tv_overview=True, revision=snapshot["revision"],
+                    cdr_enabled=bool(monitor and monitor.client.config.cdr_customer),
+                    http_mode=profile.url.startswith("http://"),
+                )
+            # Smart TVs use the complete server-rendered overview by default.
+            # The old /tv/pabx roster remains accessible via the Ramais tab.
+            selected = request.args.getlist("fila")
+            if len(selected) > 200 or any(not c or len(c) > 150 for c in selected):
+                return Response("Filtro de filas inválido.", status=400, content_type="text/plain; charset=utf-8")
+            selected = tuple(dict.fromkeys(selected))
+            search = request.args.get("busca", "").strip()[:150]
+            state = request.args.get("status", "operational")
+            editing = request.args.get("filtros") == "1"
+            theme = "dark" if request.args.get("tema") == "escuro" else "light"
+            live = snapshot["state"] == "connected" and not snapshot["stale"] and snapshot["revision"] == current_revision
+            known = {q["code"] for q in data.get("queues", [])}
+            report = monitor.tv_overview_report(data.get("queues", []), selected) if (
+                live and monitor and set(selected) <= known and not editing) else {}
+            if service and service.current()[2] is not monitor:
+                live, report = False, {}
+            context = tv_overview_context(data, selected, search, state, report, live)
+            from urllib.parse import urlencode
+            def overview_url(**changes):
+                params = {"visao": "geral", "fila": selected, "busca": search,
+                          "status": context["state"], "tema": "escuro" if theme == "dark" else "claro"}
+                params.update(changes)
+                return url_for("pabx.tv") + "?" + urlencode(params, doseq=True)
+            updated = datetime.fromisoformat(snapshot["last_success"]) if snapshot["last_success"] else None
+            from datetime import timezone
+            local_time = updated.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y %H:%M:%S") if updated else "—"
+            return render_template("tv_pabx_overview.html", snapshot=snapshot, overview=context,
+                                   editing=editing, theme=theme, overview_url=overview_url, local_time=local_time,
+                                   connection=states.get(snapshot["state"]) or ADMIN_MESSAGES.get(snapshot["state"], "Falha ao consultar o PABX."))
         if view not in ("ramais", "graficos", "filas"):
             view = "ramais"
         extensions = data.get("extensions", [])

@@ -283,3 +283,8 @@ monitor. Os vínculos de equipe do CRM não fazem parte desse snapshot.
 - Consultas somente leitura `dashboard-queue/search`, `relatorio-fila/search` (`vc`, `vcab`, `ted`, `teh`), usando a autenticação e escopo existentes. Métricas desconhecidas permanecem `—`, sem assumir zero, unidade, maior espera positiva ou agregação de filas sobrepostas. TME somente no formato confirmado HH:MM:SS. Relatório diário para todas ou uma fila; subconjunto de várias filas não é agregado sem contrato.
 - Histórico: filtros por pessoa/ramal/final de número, situação, direção, período, gravação e fila **atual** do ramal (não representa fila histórica). Equipe permanece indisponível sem vínculo confiável. Duração total exibida quando em HH:MM:SS, sem presumir unidade de números. CSV segue consulta; dados externos mascarados; sem deduplicar IDs CDR; player nativo e links existentes autorizados.
 - Homologação necessária com dados reais: resposta de `waitingCalls`, formatos de TME/TTE, contagem de abandono, maior espera positiva, duração, gravações, escopo por fila e layout na resolução da TV. Esta candidata não implica deploy nem mudança de credenciais/configurações.
+
+
+### Modo TV compatível (20261201-5)
+
+`/tv/pabx?visao=geral` entrega a visão geral completa pelo servidor, com atualização a cada 15 segundos, filtros por múltiplas filas e ramais, tema claro/escuro e indicadores confirmados. Não depende de JavaScript moderno. O relatório diário é consultado em tarefa limitada por monitor, sem bloquear a página ou substituir o cache das gravações. `/tv/pabx?visao=geral&modo=moderno` preserva o painel interativo anterior; navegadores incompatíveis retornam à visão geral compatível, não à grade de ramais. A tela legada de ramais permanece em `/tv/pabx?visao=ramais`.

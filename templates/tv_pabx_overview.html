@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if not editing %}<meta http-equiv="refresh" content="15">{% endif %}
+  <title>JRC | Monitoramento de telefonia</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261201-5') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261201-5') }}">
+</head>
+<body class="tv tv-overview tv-theme-{{ theme }}" data-tv-overview-version="20261201-5">
+<header class="tvo-header">
+  <div class="tvo-brand"><img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" alt="JRC"><h1>JRC | Monitoramento de telefonia</h1></div>
+  <div class="tvo-header-actions"><span>Última coleta válida <strong>{{ local_time }}</strong><small>TV / CDR 20261201-5 · Compatível</small></span>
+    <a href="{{ url_for('pabx.page') }}">Painel completo</a>
+    <a href="{{ overview_url(tema='claro' if theme == 'dark' else 'escuro') }}">{{ 'Claro' if theme == 'dark' else 'Escuro' }}</a>
+  </div>
+</header>
+<main class="tvo-main">
+  {% if not overview.live %}<p class="tvo-warning" role="status">{{ connection }}{% if snapshot.stale %} Dados desatualizados; aguardando coleta válida.{% endif %}</p>{% endif %}
+  <nav class="tvo-nav" aria-label="Seções do modo TV">
+    <a href="{{ overview_url() }}" aria-current="page">Visão geral</a>
+    <a href="{{ url_for('pabx.tv', visao='ramais') }}">Equipe</a>
+    <a href="{{ url_for('pabx.tv', visao='filas') }}">Filas</a>
+    <a href="{{ url_for('pabx.tv_history') }}">Histórico CDR</a>
+    <a href="{{ url_for('pabx.tv', visao='graficos') }}">Indicadores e gráficos</a>
+  </nav>
+  <form method="get" action="{{ url_for('pabx.tv') }}" class="tvo-filters">
+    <input type="hidden" name="visao" value="geral">
+    <input type="hidden" name="status" value="{{ overview.state }}">
+    <input type="hidden" name="tema" value="{{ 'escuro' if theme == 'dark' else 'claro' }}">
+    <div class="tvo-filter-company"><label>Empresa</label><span>{{ snapshot.company or 'Empresa da integração' }}</span></div>
+    <div class="tvo-filter-queues"><label>Filas</label><a href="{{ overview_url(filtros=1) }}">{{ (overview.selected|length ~ ' selecionada(s)') if overview.selected else 'Todas as filas' }} ▾</a></div>
+    <div class="tvo-filter-search"><label for="tvo-search">Buscar pessoa ou ramal</label><input id="tvo-search" name="busca" maxlength="150" value="{{ overview.search }}" placeholder="Nome ou ramal"></div>
+    {% if editing %}
+      <fieldset class="tvo-queue-picker"><legend>Selecione uma ou várias filas</legend>
+        {% for queue in overview.queues %}<label><input type="checkbox" name="fila" value="{{ queue.code }}"{% if queue.code in overview.selected %} checked{% endif %}> {{ queue.name }}</label>{% endfor %}
+      </fieldset>
+    {% else %}
+      {% for code in overview.selected %}<input type="hidden" name="fila" value="{{ code }}">{% endfor %}
+    {% endif %}
+    <div class="tvo-filter-buttons"><button type="submit">Aplicar</button><a href="{{ overview_url(fila=[], busca='') }}">Limpar</a>{% if editing %}<a href="{{ overview_url() }}">Cancelar</a>{% endif %}</div>
+  </form>
+  {% if editing %}<p class="tvo-note">Atualização pausada enquanto você seleciona as filas. Clique em Aplicar para voltar à visão ao vivo.</p>{% endif %}
+  {% if overview.invalid %}<p class="tvo-warning">Uma fila selecionada não está disponível. Limpe ou ajuste o filtro.</p>{% endif %}
+  <section class="tvo-metrics" aria-label="Indicadores">
+    {% for metric in overview.metrics %}
+      <div class="tvo-metric tvo-tone-{{ metric.tone }}" data-overview-metric="{{ metric.key }}"><span>{{ metric.title }}</span><strong>{{ metric.value }}</strong></div>
+    {% endfor %}
+  </section>
+  <div class="tvo-columns">
+    <section class="tvo-panel tvo-team" aria-labelledby="tvo-team-heading">
+      <div class="tvo-section-heading"><h2 id="tvo-team-heading">{{ 'Equipe ao vivo' if overview.live else 'Equipe · sem dados ao vivo' }}</h2>
+        <nav class="tvo-quick" aria-label="Situação dos ramais">
+          {% for key, title in [('operational','Ativos'),('all','Todos'),('available','Disponíveis'),('in_call','Em ligação')] %}
+          <a href="{{ overview_url(status=key) }}"{% if overview.state == key %} aria-current="page"{% endif %}>{{ title }} <span>{{ overview.counts[key] if overview.live and not overview.invalid else '—' }}</span></a>
+          {% endfor %}
+        </nav>
+      </div>
+      <table class="tvo-roster"><thead><tr><th scope="col">Ramal / pessoa</th><th scope="col">Filas</th><th scope="col">Situação</th></tr></thead>
+        <tbody>{% for row in overview.roster %}
+          <tr data-overview-ramal="{{ row.extension }}"><td><span class="tvo-ramal">{{ row.extension or '—' }}</span> <span class="tvo-name">{{ row.name or 'Nome não informado' }}</span></td>
+            <td title="{{ row.queues|map(attribute='name')|join(', ') }}">{{ row.queue_label or '—' }}</td>
+            <td><span class="tvo-badge tvo-tone-{{ row.display_state[1] }}">{{ row.display_state[0] }}</span></td></tr>
+        {% else %}<tr><td colspan="3">{{ 'Nenhum ramal para os filtros.' if overview.live else 'Aguardando coleta válida.' }}</td></tr>{% endfor %}</tbody>
+      </table>
+      <p class="tvo-note">{{ overview.roster|length }} de {{ overview.counts.all }} ramais exibidos.{% if overview.state == 'operational' %} Desconectados: Todos.{% endif %}</p>
+    </section>
+    <section class="tvo-panel tvo-queues" aria-labelledby="tvo-queue-heading">
+      <h2 id="tvo-queue-heading">Filas de atendimento</h2>
+      {% for queue in overview.queue_cards %}
+      <article class="tvo-queue" data-overview-queue="{{ queue.code }}">
+        <div class="tvo-queue-heading"><h3 title="{{ queue.name }}">{{ queue.compact_name }}</h3><span>{{ queue.members|length }} membros{% if queue.active is not none %} · {{ queue.active }} em ligação{% endif %}</span></div>
+        <ul>{% for member in queue.members %}<li><span><span class="tvo-ramal">{{ member.extension or '—' }}</span> <span class="tvo-name">{{ member.name or 'Membro não identificado' }}</span></span><span class="tvo-badge tvo-tone-{{ member.display_state[1] }}">{{ member.display_state[0] }}</span></li>
+          {% else %}<li class="tvo-note">Nenhum membro informado.</li>{% endfor %}</ul>
+        {% if not queue.monitored %}<small class="tvo-note">Sem dados no painel operacional.</small>{% endif %}
+      </article>
+      {% else %}<p class="tvo-note">Nenhuma fila disponível para exibição.</p>{% endfor %}
+      <p class="tvo-note">{{ overview.queue_cards|length }} de {{ overview.queues|length }} filas exibidas.</p>
+    </section>
+  </div>
+  <section class="tvo-panel tvo-day" aria-labelledby="tvo-day-heading">
+    <h2 id="tvo-day-heading">Resultado de hoje</h2>
+    {% if overview.received is not none and overview.answered is not none %}
+    <p class="tvo-note">Registros CDR de entrada · Dia de Brasília · Recebidas: {{ overview.received }} · Atendidas: {{ overview.answered }}{% if overview.missing_hour %} · {{ overview.missing_hour }} sem hora válida{% endif %}</p>
+    {% elif overview.selected %}<p class="tvo-note">O CDR disponível é geral; não há total por fila confirmado.</p>
+    {% else %}<p class="tvo-note">Aguardando o resumo CDR de hoje.</p>{% endif %}
+    {% for chart, title in [(overview.received_chart,'Registros recebidos por horário'),(overview.wait_chart,'Espera média por hora · filas')] %}
+      {% if chart %}<h3>{{ title }}</h3><table class="tvo-chart" aria-label="{{ title }}"><tbody><tr>{% for bar in chart %}<td title="{{ bar.hour }}: {{ bar.value or 'indisponível' }}"><span class="tvo-bar-number">{{ bar.value or '—' }}</span><div class="tvo-track"><span style="height:{{ bar.height }}%"></span></div><small>{{ bar.hour }}</small></td>{% endfor %}</tr></tbody></table>{% endif %}
+    {% endfor %}
+  </section>
+</main>
+</body>
+</html>

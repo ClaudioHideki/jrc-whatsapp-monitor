@@ -229,7 +229,7 @@ def login():
             session["username"] = username
             tv = request.args.get("tv")
             if tv in ("whatsapp", "pabx"):
-                return redirect(url_for("whatsapp_tv" if tv == "whatsapp" else "pabx.tv"))
+                return redirect(url_for("whatsapp_tv") if tv == "whatsapp" else url_for("pabx.tv", visao="geral"))
             return redirect(url_for("dashboard"))
         return render_template("login.html", error="Usuário ou senha inválidos."), 401
     return render_template("login.html", error=None)

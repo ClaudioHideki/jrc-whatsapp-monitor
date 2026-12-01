@@ -432,7 +432,7 @@ class RouteTests(unittest.TestCase):
         self.assertIn(b"Bruno Teste", queues.data)
 
     def test_tv_overview_uses_the_authenticated_site_snapshot_with_read_only_markup(self):
-        path = "/tv/pabx?visao=geral"
+        path = "/tv/pabx?visao=geral&modo=moderno"
         self.assertEqual(self.client.get(path).location, "/login?tv=pabx")
         self.sign_in("viewer")
         self.assertEqual(self.client.get(path).location, "/dashboard")
@@ -442,7 +442,7 @@ class RouteTests(unittest.TestCase):
         monitor._collect()
         with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
             response = self.client.get(path)
-            legacy_overview = self.client.get("/tv/pabx?visao=indicadores")
+            legacy_overview = self.client.get("/tv/pabx?visao=indicadores&modo=moderno")
             snapshot = self.client.get("/api/pabx/status")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
@@ -459,6 +459,58 @@ class RouteTests(unittest.TestCase):
         self.assertNotIn(PROFILE.password.encode(), response.data)
         self.assertEqual(snapshot.json["revision"], 1)
         self.assertNotIn("calls", snapshot.json["data"])
+
+    def test_tv_overview_default_is_server_rendered_and_preserves_scope(self):
+        path = "/tv/pabx?visao=geral"
+        self.assertEqual(self.client.get(path).location, "/login?tv=pabx")
+        self.sign_in("viewer")
+        self.assertEqual(self.client.get(path).location, "/dashboard")
+        self.sign_in()
+        monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
+        monitor._collect()
+        report = {"received_today": 5, "answered_today": 5,
+                  "received_hours": [0] * 24, "abandoned": None, "average_wait": None}
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)), patch.object(
+            monitor, "tv_overview_report", return_value=report
+        ) as reports:
+            result = self.client.get(path)
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.headers["Cache-Control"], "no-store")
+            self.assertIn(b'data-tv-overview-version="20261201-5"', result.data)
+            self.assertIn(b'http-equiv="refresh" content="15"', result.data)
+            self.assertNotIn(b"<script", result.data)
+            self.assertIn(b"Equipe ao vivo", result.data)
+            self.assertIn(b"Filas de atendimento", result.data)
+            self.assertIn(b'data-overview-ramal="101"', result.data)
+            self.assertIn(b'data-overview-ramal="102"', result.data)
+            self.assertIn(b'data-overview-queue="demo-fila"', result.data)
+            self.assertIn(b'Ana Teste', result.data)
+            self.assertIn(b'Bruno Teste', result.data)
+            self.assertIn(b'data-overview-metric="received_today"', result.data)
+            self.assertNotIn(b'data-overview-metric="abandoned"', result.data)
+            self.assertIn(b'Registros recebidos por', result.data)
+            self.assertNotIn(PROFILE.password.encode(), result.data)
+            self.assertNotIn(b'private.wav', result.data)
+            scoped = self.client.get(path + "&fila=demo-fila&status=available")
+            self.assertIn(b'data-overview-ramal="102"', scoped.data)
+            self.assertNotIn(b'data-overview-ramal="101"', scoped.data)
+            self.assertNotIn(b'data-overview-metric="received_today"', scoped.data)
+            self.assertIn(b'name="fila" value="demo-fila"', scoped.data)
+            self.assertEqual(reports.call_args.args[1], ("demo-fila",))
+            reports.reset_mock()
+            editing = self.client.get(path + "&filtros=1")
+            self.assertNotIn(b'http-equiv="refresh"', editing.data)
+            self.assertIn(b'type="checkbox" name="fila"', editing.data)
+            invalid = self.client.get(path + "&fila=foreign")
+            self.assertNotIn(b'data-overview-ramal=', invalid.data)
+            self.assertNotIn(b'data-overview-queue=', invalid.data)
+            reports.assert_not_called()
+            with patch.object(monitor, "snapshot", return_value=dict(monitor.snapshot(), stale=True)):
+                stale = self.client.get(path)
+                self.assertNotIn(b'data-overview-ramal=', stale.data)
+                self.assertNotIn(b'data-overview-metric="received_today"', stale.data)
+                self.assertIn(b'tvo-warning', stale.data)
+            reports.assert_not_called()
 
     def test_tv_renders_all_40_extensions_even_with_an_old_page_parameter(self):
         self.sign_in()

@@ -1,5 +1,129 @@
+import re
+
+
 def paginate(rows, page, per_page):
     pages = max(1, (len(rows) + per_page - 1) // per_page)
     current = min(pages, max(1, page))
     start = (current - 1) * per_page
     return {"rows": rows[start:start + per_page], "current": current, "pages": pages, "total": len(rows)}
+
+
+TV_OVERVIEW_STATES = {
+    "in_call": ("Em ligação", "blue"), "available": ("Disponível", "good"),
+    "ringing": ("Tocando", "warn"), "busy": ("Ocupado", "orange"),
+    "registered": ("Registrado", "blue"), "unregistered": ("Desconectado", "neutral"),
+    "unknown": ("Estado indefinido", "neutral"),
+}
+TV_PRIORITY = {state: index for index, state in enumerate(
+    ("in_call", "ringing", "available", "busy", "registered"))}
+
+
+def tv_state(row):
+    if row.get("in_call") is True:
+        return "in_call"
+    if row.get("status") == "unknown" and row.get("registered") is False:
+        return "unregistered"
+    return row.get("status") if row.get("status") in TV_OVERVIEW_STATES else "unknown"
+
+
+def compact_queue(name):
+    return re.sub(r"\s+\((?=[\d\s+()./-]*\d)[\d\s+()./-]+\)\s*$", "", name).strip() or name
+
+
+def summarize_tv_cdr(rows):
+    # As on the site, count CDR records, not deduplicated calls.
+    inbound = [row for row in rows if row.get("direction", "").strip().casefold() == "entrada"]
+    hours = [0] * 24
+    missing_hour = 0
+    for row in inbound:
+        match = re.search(r"[T ]([01]\d|2[0-3]):[0-5]\d", row.get("date", ""))
+        if match:
+            hours[int(match[1])] += 1
+        else:
+            missing_hour += 1
+    return {"received_today": len(inbound),
+            "answered_today": sum(row.get("status", "").strip().casefold() == "atendida" for row in inbound),
+            "received_hours": hours, "missing_hour": missing_hour}
+
+
+def tv_metric_value(value, duration=False):
+    if type(value) is not int or value < 0:
+        return None
+    if duration:
+        return f"{value // 3600:02d}:{value // 60 % 60:02d}:{value % 60:02d}"
+    return str(value)
+
+
+def tv_chart(values, duration=False):
+    if not isinstance(values, list) or len(values) != 24:
+        return []
+    valid = [v for v in values if type(v) is int and v >= 0]
+    if not valid:
+        return []
+    maximum = max(1, *valid)
+    return [{"hour": f"{i:02d}h", "value": tv_metric_value(v, duration),
+             "height": int(100 * v / maximum) if type(v) is int and v >= 0 else 0}
+            for i, v in enumerate(values)]
+
+
+def tv_overview_context(data, selected, search, state, report, live):
+    queues = data.get("queues", []) if live else []
+    known = {q["code"] for q in queues}
+    selected = tuple(dict.fromkeys(selected))
+    invalid = bool(live and not set(selected) <= known)
+    scoped = bool(selected)
+    rows = [row for row in (data.get("extensions", []) if live and not invalid else [])
+            if not scoped or any(q["code"] in selected for q in row.get("queues", []))]
+    indicators = data.get("indicators", {}) if live and not invalid else {}
+    counts = {"operational": sum(tv_state(row) in TV_PRIORITY for row in rows),
+              "all": len(rows),
+              "available": sum(tv_state(row) == "available" for row in rows),
+              "in_call": sum(tv_state(row) == "in_call" for row in rows)}
+    if state not in counts:
+        state = "operational"
+    term = search.casefold()
+    roster = [dict(row, display_state=TV_OVERVIEW_STATES[tv_state(row)],
+                   queue_label=", ".join(compact_queue(q["name"]) for q in row.get("queues", [])))
+              for row in rows if (state == "all" or
+                    (state == "operational" and tv_state(row) in TV_PRIORITY) or tv_state(row) == state)
+              and (not term or term in (row.get("extension", "") + " " + row.get("name", "")).casefold())]
+    roster.sort(key=lambda row: TV_PRIORITY.get(tv_state(row), 5))
+    queue_cards = []
+    for q in queues:
+        if invalid or (scoped and q["code"] not in selected):
+            continue
+        members = q.get("members", [])
+        queue_cards.append(dict(q, compact_name=compact_queue(q["name"]),
+            active=sum(m.get("in_call") is True for m in members) if any(m.get("in_call") is not None for m in members) else None,
+            members=[dict(m, display_state=("Pausado", "warn") if m.get("paused") is True
+                          else TV_OVERVIEW_STATES[tv_state(m)]) for m in members]))
+    report = report if live and not invalid else {}
+    metrics = []
+    for key, title, tone, duration in [
+        ("extensions_in_call", "Em ligação", "blue", False),
+        ("available", "Disponíveis", "good", False),
+        ("received_today", "Recebidas hoje", "blue", False),
+        ("answered_today", "Atendidas hoje", "good", False),
+        ("abandoned", "Abandonadas hoje", "error", False),
+        ("average_wait", "Espera média", "warn", True),
+        ("total_wait", "Tempo total de espera", "warn", True),
+        ("average_handle", "Tempo médio de atendimento", "blue", True),
+        ("total_handle", "Tempo total de atendimento", "blue", True),
+    ]:
+        primary = key in ("extensions_in_call", "available")
+        if primary:
+            value = indicators.get(key)
+            if value is not None and scoped:
+                value = counts["in_call" if key == "extensions_in_call" else "available"]
+        else:
+            value = None if scoped and key in ("received_today", "answered_today") else report.get(key)
+        value = tv_metric_value(value, duration)
+        if primary or value is not None:
+            metrics.append({"key": key, "title": title, "tone": tone, "value": value or "—"})
+    return {"live": live, "invalid": invalid, "selected": selected, "search": search, "state": state,
+            "counts": counts, "roster": roster, "queues": queues, "queue_cards": queue_cards,
+            "metrics": metrics, "received": None if scoped else tv_metric_value(report.get("received_today")),
+            "answered": None if scoped else tv_metric_value(report.get("answered_today")),
+            "received_chart": [] if scoped else tv_chart(report.get("received_hours")),
+            "wait_chart": tv_chart(report.get("hourly_wait"), True),
+            "missing_hour": report.get("missing_hour", 0)}

@@ -5,11 +5,13 @@ import threading
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
 from pabx import PABXError, nonnegative_int, object_rows, pages
+from pabx_queue_metrics import daily_metrics
+from tv_views import summarize_tv_cdr
 
 
 EXTENSION_STATES = {
@@ -417,6 +419,9 @@ class PABXMonitor:
         self._error = None
         self._history_cache = None
         self._recording_key = secrets.token_bytes(32)
+        self._tv_report_lock = threading.Lock()
+        self._tv_report_cache = {}
+        self._tv_report_running = False
 
     def _collect(self):
         with self._state_lock:
@@ -474,6 +479,70 @@ class PABXMonitor:
                 "data": self._data,
                 "poll_seconds": min(interval, 10),
             }
+
+    def tv_overview_report(self, queues, selected=()):
+        """Serve a bounded, account-local summary without blocking the TV or replacing
+        the recording cache used by the interactive CDR history."""
+        day = datetime.now(timezone(timedelta(hours=-3))).date()
+        codes = tuple(sorted(selected))
+        fingerprint = tuple(sorted((q["code"], str(q.get("provider_id"))) for q in queues))
+        cache_key = (day, codes, fingerprint)
+        state = self.snapshot()
+        if self._stop.is_set() or state["state"] != "connected" or state["stale"]:
+            return {}
+        now = time.monotonic()
+        with self._tv_report_lock:
+            cached = self._tv_report_cache.get(cache_key)
+            if cached and now < cached[0]:
+                return cached[1]
+            # Never expose a previous day, scope, or expired result.
+            if self._tv_report_running:
+                return {}
+            self._tv_report_running = True
+
+        def collect():
+            report = {}
+            failed = False
+            try:
+                if not codes and self.client.config.cdr_customer:
+                    if self._history_lock.acquire(blocking=False):
+                        try:
+                            rows, _ = cdr_data(self.client, day, day, self._stop,
+                                               self._recording_key, {})
+                            report.update(summarize_tv_cdr(rows))
+                        except PABXError:
+                            failed = True
+                        finally:
+                            self._history_lock.release()
+                    else:
+                        failed = True
+                if not self._stop.is_set():
+                    try:
+                        report.update(daily_metrics(self.client, queues, codes))
+                    except PABXError:
+                        failed = True
+            finally:
+                current = self.snapshot()
+                valid = (not self._stop.is_set() and current["state"] == "connected"
+                         and not current["stale"])
+                current_fingerprint = tuple(sorted(
+                    (q["code"], str(q.get("provider_id")))
+                    for q in (current.get("data") or {}).get("queues", [])))
+                with self._tv_report_lock:
+                    self._tv_report_running = False
+                    if valid and current_fingerprint == fingerprint:
+                        # At most eight scopes; failed or busy CDR gets a shorter retry.
+                        if len(self._tv_report_cache) >= 8:
+                            self._tv_report_cache.pop(next(iter(self._tv_report_cache)))
+                        self._tv_report_cache[cache_key] = (
+                            time.monotonic() + (30 if failed else 300), report)
+
+        try:
+            threading.Thread(target=collect, name="pabx-tv-report", daemon=True).start()
+        except RuntimeError:
+            with self._tv_report_lock:
+                self._tv_report_running = False
+        return {}
 
     def history(self, start, end):
         if not self.client.config.cdr_customer:

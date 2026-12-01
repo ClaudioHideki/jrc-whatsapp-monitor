@@ -1,4 +1,4 @@
-import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-3";
+import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-5";
 
 (() => {
   const byId = id => document.getElementById(id);
