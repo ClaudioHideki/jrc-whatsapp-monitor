@@ -15,7 +15,7 @@ class Client:
             ids = kwargs['payload']['queue']
             return {'status':'success','totalQueues':len(ids),'waitingCalls':3,'payload':{'status':'ok','filters':{'queues':[999] if self.invalid else ids}}}
         p = kwargs['params']; kind = p['r_tp']; names = [p['fila']] if 'fila' in p else ['suporte','vendas']
-        rows = {'vc':[{'abandonadas':4}], 'vcab':[], 'ted':[{'TME':'00:01:12'}], 'teh':[{'hora':'08:00','TME':'00:00:40'}]}[kind]
+        rows = {'vc':[{'abandonadas':4}], 'vcab':[], 'ted':[{'TME':'00:01:12','TTE':'00:12:00','TMA':'00:03:00','TTA':'00:30:00'}], 'teh':[{'hora':'08:00','TME':'00:00:40'}]}[kind]
         return {'tipo':kind,'filas':['outside'] if self.invalid else names,'dados':rows}
 
 class QueueMetricsTests(unittest.TestCase):
@@ -29,6 +29,11 @@ class QueueMetricsTests(unittest.TestCase):
         result=daily_metrics(Client(),QUEUES)
         self.assertEqual(result['abandoned'],4)
         self.assertEqual(result['average_wait'],72)
+        self.assertEqual(result['total_wait'],720)
+        self.assertEqual(result['average_handle'],180)
+        self.assertEqual(result['total_handle'],1800)
+        for key in ('total_wait', 'average_handle', 'total_handle'):
+            self.assertIsNone(daily_metrics(Client(True),QUEUES)[key])
         self.assertEqual(result['hourly_wait'][8],40)
         self.assertIsNone(result['hourly_wait'][7])
         self.assertIsNone(daily_metrics(Client(True),QUEUES)['abandoned'])

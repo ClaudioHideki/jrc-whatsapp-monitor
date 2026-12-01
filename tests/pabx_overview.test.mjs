@@ -32,7 +32,8 @@ test("queue labels keep meaningful qualifiers", () => {
 // credentials, or production data. Browser geometry is a separate check.
 class Element {
   constructor(tag = "div") { this.tagName = tag; this.children = []; this.dataset = {}; this.attrs = {}; this.events = {}; this.value = ""; this.textContent = ""; this.hidden = false; }
-  append(...els) { this.children.push(...els); }
+  append(...els) { this.children.push(...els); for(const el of els) el.parent=this; }
+  closest(tag) { return this.tagName===tag ? this : this.parent?.closest(tag) || null; }
   replaceChildren(...els) { this.children = els; }
   setAttribute(k,v) { this.attrs[k] = String(v); }
   removeAttribute(k) { delete this.attrs[k]; }
@@ -58,7 +59,7 @@ function renderHarness(tv) {
   const filters = (tv ? ["operational", "", "available", "in_call"] : ["", "available", "in_call"]).map(state => {
     const el = new Element("button"); el.dataset.overviewFilter = state; el.append(new Element("span")); return el;
   });
-  const metrics = ["extensions_in_call", "available", "ringing", "unregistered", "waiting", "longest_wait"].map(key => {const el=new Element();el.dataset.overviewMetric=key;return el;});
+  const metrics = ["extensions_in_call","available","received_today","answered_today","abandoned","average_wait","total_wait","average_handle","total_handle"].map(key=>{const card=new Element("article");const el=new Element("strong");el.dataset.overviewMetric=key;card.append(el);return el;});
   overview.querySelectorAll = s => s === "[data-overview-filter]" ? filters : s === "[data-overview-metric]" ? metrics : [];
   dashboard.querySelectorAll = () => [];
   const document = { body: {classList: {contains: () => tv}}, getElementById: byId, createElement: tag => new Element(tag), querySelector: s => s === "[data-status-url]" ? dashboard : link, addEventListener() {}, fullscreenEnabled: false };
@@ -71,7 +72,7 @@ function renderHarness(tv) {
   queues[0].members = [{name:"Pessoa teste", extension:"1501", status:"available", in_call:false, paused:false}];
   const extensions = rows.map((r,i)=>({...r,queues:[queues[i%9]]}));
   dashboard.emit("pabx:snapshot", {detail:{networkError:false,snapshot:{state:"connected",stale:false,last_success:"2026-11-30T20:00:00Z",company:"Fixture",data:{queues,extensions,indicators:{available:11,extensions_in_call:0,ringing:0,unregistered:29}}}}});
-  return {byId,filters,queues,extensions};
+  return {byId,filters,queues,extensions,metrics};
 }
 test("TV renderer shows 11 active and all 9 queue cards, all 40 on demand, selection still works", () => {
   const {byId,filters} = renderHarness(true);
@@ -80,7 +81,12 @@ test("TV renderer shows 11 active and all 9 queue cards, all 40 on demand, selec
   assert.match(byId("pabx-overview-alert").textContent,/9 de 9 filas exibidas/);
   assert.equal(byId("pabx-overview-queues").children[0].children[0].title,"Fila 1 (0800 123 4567)");
   const member = byId("pabx-overview-queues").children[0].children[2].children[0];
-  assert.match(member.children[0].textContent,/Pessoa teste · Ramal 1501/);
+  assert.equal(member.children[0].children[0].textContent,"1501");
+  assert.equal(member.children[0].children[1].textContent,"Pessoa teste");
+  const first=byId("pabx-overview-extensions").children[0];
+  assert.equal(first.children.length,3);
+  assert.equal(first.children[0].children[0].children[0].textContent,"100");
+  assert.equal(first.children[0].children[0].children[1].textContent,"Ramal 100");
   assert.equal(member.children[1].textContent,"Disponível");
   filters.find(f=>f.dataset.overviewFilter==="").emit("click");
   assert.equal(byId("pabx-overview-extensions").children.length,40);
@@ -94,4 +100,14 @@ test("site retains all 40 extensions, 9 full queue names", () => {
   assert.equal(byId("pabx-overview-extensions").children.length,40);
   assert.equal(byId("pabx-overview-queues").children.length,9);
   assert.equal(byId("pabx-overview-queues").children[0].children[0].textContent,"Fila 1 (0800 123 4567)");
+});
+
+test("hide unsupported reports but show a valid zero",()=>{
+  const {metrics}=renderHarness(true);
+  const get=key=>metrics.find(el=>el.dataset.overviewMetric===key);
+  assert.equal(get("extensions_in_call").textContent,"0");
+  assert.equal(get("extensions_in_call").parent.hidden,false);
+  assert.equal(get("available").textContent,"11");
+  for(const key of ["received_today","answered_today","abandoned","average_wait","total_wait","average_handle","total_handle"])
+    assert.equal(get(key).parent.hidden,true);
 });

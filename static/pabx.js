@@ -1,4 +1,4 @@
-import "./pabx-overview.js?v=20261201-2";
+import "./pabx-overview.js?v=20261201-3";
 
 (() => {
   const dashboard = document.querySelector("[data-status-url]");
@@ -331,7 +331,9 @@ import "./pabx-overview.js?v=20261201-2";
         throw new Error("unavailable");
       }
       const result = await response.json();
-      if (String(result.revision) !== dashboard.dataset.revision) {
+      if (String(result.revision) !== dashboard.dataset.revision ||
+          (document.body.classList.contains("pabx-dashboard-tv") && result.ui_version &&
+           result.ui_version !== dashboard.dataset.uiVersion)) {
         window.location.reload();
         return;
       }

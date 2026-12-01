@@ -1,4 +1,4 @@
-import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-2";
+import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-3";
 
 (() => {
   const byId = id => document.getElementById(id);
@@ -30,7 +30,7 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
   let cdrDay = "";
   let observedDay = "";
   let cdrPending = false;
-  let queueLive = {}, queueDaily = {};
+  let queueLive = {}, queueDaily = {}, cdrTotals = {};
   let liveKey = "", reportKey = "", dailyCheckedAt = 0, cdrCheckedAt = 0;
   let liveRequest = 0, dailyRequest = 0;
   let liveInFlight = false, dailyInFlight = false;
@@ -127,11 +127,16 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
     };
     for (const metric of overview.querySelectorAll("[data-overview-metric]")) {
       const key = metric.dataset.overviewMetric;
-      const isLiveQueue = key === "waiting" || key === "longest_wait";
-      const isDailyQueue = key === "abandoned" || key === "average_wait";
-      const value = live && knownQueue ? count(isLiveQueue ? queueLive[key]
-        : isDailyQueue ? queueDaily[key] : scoped ? computed[key] : live.indicators?.[key]) : null;
-      metric.textContent = value == null ? "—" : ["longest_wait", "average_wait"].includes(key) ? fmtDuration(value) : number.format(value);
+      const isCdr = key === "received_today" || key === "answered_today";
+      const isDuration = ["average_wait", "total_wait", "average_handle", "total_handle"].includes(key);
+      const isDailyQueue = key === "abandoned" || isDuration;
+      const primary = key === "extensions_in_call" || key === "available";
+      const value = live && knownQueue ? count(isCdr ? (scoped ? null : cdrTotals[key])
+        : isDailyQueue ? queueDaily[key] : live.indicators?.[key] == null ? null
+          : scoped ? computed[key] : live.indicators[key]) : null;
+      metric.textContent = value == null ? "—" : isDuration ? fmtDuration(value) : number.format(value);
+      const card = metric.closest("article");
+      if (card) card.hidden = !primary && value == null;
     }
     for (const filter of filters) {
       const state = filter.dataset.overviewFilter;
@@ -151,21 +156,18 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       const person = node("td", "");
       const name = row.name || "Nome não informado";
       const identity = node("div", "", "pabx-person");
-      const initials = row.name ? row.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() : "–";
-      const details = node("div", "");
-      details.append(node("strong", name), node("small", "Ramal " + row.extension + (snapshot.company ? " · " + snapshot.company : "")));
-      identity.append(node("span", initials, "pabx-person-avatar"), details);
+      identity.append(node("span", row.extension || "—", "pabx-person-extension"),
+        node("span", name, "pabx-person-name"));
+      identity.title = [row.extension, name].filter(Boolean).join(" — ");
       person.append(identity);
       const state = node("td", "");
       const [label, tone] = statuses[statusOf(row)] || statuses.unknown;
       const badge = node("span", label, "pabx-state");
       badge.dataset.tone = tone;
       state.append(badge);
-      const membership = node("td", row.queues.map(queue => queue.name).join(", ") || "—");
-      membership.title = membership.textContent;
-      details.title = name;
-      tr.append(person, membership,
-        state, node("td", "—"), node("td", "—"));
+      const membership = node("td", row.queues.map(queue => tv ? compactQueueName(queue.name) : queue.name).join(", ") || "—");
+      membership.title = row.queues.map(queue => queue.name).join(", ");
+      tr.append(person, membership, state);
       return tr;
     }));
     byId("pabx-overview-count").textContent = live
@@ -194,7 +196,10 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
         const [memberLabel, memberTone] = statuses[statusOf(member)] || statuses.unknown;
         const memberBadge = node("span", member.paused === true ? "Pausado" : memberLabel, "pabx-state");
         memberBadge.dataset.tone = member.paused === true ? "amber" : memberTone;
-        memberRow.append(node("span", [member.name, member.extension && "Ramal " + member.extension].filter(Boolean).join(" · ") || "Membro não identificado"), memberBadge);
+        const memberIdentity = node("span", "", "pabx-member-identity");
+        memberIdentity.append(node("span", member.extension || "—", "pabx-person-extension"),
+          node("span", member.name || "Membro não identificado", "pabx-person-name"));
+        memberRow.append(memberIdentity, memberBadge);
         memberList.append(memberRow);
       }
       if (queue.members.length) card.append(memberList);
@@ -213,14 +218,11 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
   function renderQueueReport() {
     if (!dashboard.dataset.queueMetricsUrl) return;
     const valid = !networkError && snapshot?.state === "connected" && !snapshot.stale;
-    for (const [key, value] of [["abandoned", queueDaily.abandoned], ["wait", queueDaily.average_wait]]) {
-      const metric = overview.querySelector('[data-day-metric="' + key + '"]');
-      if (metric) metric.textContent = !valid || count(value) == null ? "—" : key === "wait" ? fmtDuration(value) : number.format(value);
-    }
     const values = valid && Array.isArray(queueDaily.hourly_wait) ? queueDaily.hourly_wait : [];
     const bars = byId("pabx-wait-bars");
     const show = values.length === 24 && values.some(value => count(value) != null);
     bars.hidden = !show;
+    byId("pabx-wait-chart").hidden = !show;
     byId("pabx-queue-metric-note").textContent = valid ? reportMessage : "Coleta indisponível.";
     if (!show) { bars.replaceChildren(); return; }
     const max = Math.max(1, ...values.filter(v => count(v) != null));
@@ -271,24 +273,22 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
   function refreshQueueMetrics() {
     if (!dashboard.dataset.queueMetricsUrl || overview.hidden || networkError || snapshot?.state !== "connected" || snapshot.stale) return;
     const scope = JSON.stringify([...selectedQueues].sort());
-    const key = snapshot.last_success + scope;
-    if (liveKey !== key && !liveInFlight) {
-      liveKey = key;
-      queueLive = {};
-      requestQueueMetrics("live", key);
-    }
     const day = dayFormat.format(new Date());
     const report = day + scope;
     if (!dailyInFlight && (reportKey !== report || Date.now() - dailyCheckedAt >= 300000)) {
       if (reportKey !== report) queueDaily = {};
       reportKey = report;
       dailyCheckedAt = Date.now();
+      render();
+      renderQueueReport();
       requestQueueMetrics("daily", report);
     }
   }
 
   function resetDaily(text) {
-    for (const item of overview.querySelectorAll("[data-day-metric]")) if (["received", "answered"].includes(item.dataset.dayMetric)) item.textContent = "—";
+    cdrTotals = {};
+    for (const item of overview.querySelectorAll("[data-day-metric]")) item.textContent = "—";
+    render();
     byId("pabx-day-chart").hidden = true;
     byId("pabx-day-message").textContent = text;
   }
@@ -311,10 +311,12 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       if (!response.ok) throw new Error("CDR indisponível");
       const { records } = await response.json();
       if (request !== reportGeneration) return;
-      if (dayFormat.format(new Date()) !== day || accessErrors.has(snapshot?.state)) throw new Error("CDR indisponível");
+      if (dayFormat.format(new Date()) !== day || networkError || snapshot?.state !== "connected" || snapshot.stale) throw new Error("CDR indisponível");
       const inbound = records.filter(row => row.direction.trim().toLocaleLowerCase("pt-BR") === "entrada");
       const unclassified = records.filter(row => !["entrada", "saida", "saída"].includes(row.direction.trim().toLocaleLowerCase("pt-BR"))).length;
       const answered = inbound.filter(row => row.status.trim().toLocaleLowerCase("pt-BR") === "atendida");
+      cdrTotals = {received_today: inbound.length, answered_today: answered.length};
+      render();
       overview.querySelector('[data-day-metric="received"]').textContent = number.format(inbound.length);
       overview.querySelector('[data-day-metric="answered"]').textContent = number.format(answered.length);
       const hours = Array(24).fill(0);
@@ -348,7 +350,6 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
         "Consulta às " + new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date()) + " (Brasília).",
         unclassified ? number.format(unclassified) + " registros sem direção reconhecida fora dos totais." : "",
         missingHour ? number.format(missingHour) + " registros sem hora válida fora do gráfico." : "",
-        "Abandono e espera vêm do relatório de filas, quando confirmado.",
       ].filter(Boolean).join(" ");
     } catch {
       if (request !== reportGeneration) return;
@@ -369,6 +370,10 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
     if (networkError || snapshot.state !== "connected" || snapshot.stale) {
       queueLive = {}; queueDaily = {}; liveKey = ""; reportKey = "";
       liveRequest += 1; dailyRequest += 1; liveInFlight = false; dailyInFlight = false;
+      if (cdrDay || Object.keys(cdrTotals).length) {
+        cdrDay = ""; observedDay = "";
+        resetDaily("CDR indisponível durante a falha da coleta.");
+      }
     }
     if (changed) render();
     renderQueueReport();
@@ -376,6 +381,7 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
     const day = dayFormat.format(new Date());
     if (cdrDay && (cdrDay !== day || accessErrors.has(snapshot.state))) {
       cdrDay = "";
+      observedDay = "";
       resetDaily("Atualize para consultar o CDR de hoje, quando a integração estiver disponível.");
     }
     if (dayRefresh && selectedQueues.size === 0 && !overview.hidden && !networkError && snapshot.state === "connected" && !snapshot.stale && (observedDay !== day || Date.now() - cdrCheckedAt >= 300000)) {

@@ -560,3 +560,53 @@ html[data-theme="dark"] .pabx label input, html[data-theme="dark"] .pabx label s
 .pabx-player-wrap select {width:80px; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:6px; padding:7px;}
 #pabx-history .pabx-history-detail[hidden] {display:none !important;}
 @media(max-width:950px) {#pabx-history-form,.pabx-history-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* 20261201-3: compact, one-line indicators and sequential queues. */
+.pabx-overview-metrics,.pabx-dashboard-tv .pabx-overview-metrics { display:flex; flex-wrap:nowrap; gap:5px; }
+.pabx-overview-metric[hidden],#pabx-wait-chart[hidden],#pabx-day-chart[hidden] {display:none!important;}
+.pabx-overview-metric {flex:1 1 0; min-width:0; padding:6px; gap:4px;}
+.pabx-overview-metric>div {min-width:0;}
+.pabx-overview-metric h3,.pabx-dashboard-tv .pabx-overview-metric h3 {font-size:clamp(10px,.85vw,14px);overflow-wrap:anywhere;}
+.pabx-overview-metric strong,.pabx-dashboard-tv .pabx-overview-metric strong {font-size:clamp(15px,1.3vw,24px);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.pabx-overview-metric small {font-size:10px;}
+.pabx-overview-icon,.pabx-dashboard-tv .pabx-overview-icon {width:clamp(20px,1.8vw,30px);height:clamp(20px,1.8vw,30px);font-size:15px;}
+.pabx-dashboard-tv .pabx-overview-metric {padding:4px 6px;gap:4px;}
+.pabx-overview-table table {table-layout:fixed;width:100%;min-width:0;}
+.pabx-overview-table table tr :is(th,td):nth-child(1) {width:43%;}
+.pabx-overview-table table tr :is(th,td):nth-child(2) {width:35%;}
+.pabx-overview-table table tr :is(th,td):nth-child(3) {width:22%;}
+.pabx-overview-table table td:first-child {font-weight:400;}
+.pabx-overview-table table td:nth-child(2) {white-space:normal;overflow-wrap:anywhere;}
+.pabx-person,.pabx-member-identity {display:flex;align-items:baseline;gap:6px;min-width:0;}
+.pabx-person-extension {min-width:4ch;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap;flex-shrink:0;font-weight:400;}
+.pabx-person-name {font-weight:400;min-width:0;overflow-wrap:anywhere;}
+.pabx-overview-queue-card {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 8px;}
+.pabx-overview-queue-card h3 {font-weight:650;overflow-wrap:anywhere;}
+.pabx-overview-queue-card p {margin:0;text-align:right;max-width:18ch;}
+.pabx-overview-queue-card :is(.pabx-overview-members,small) {grid-column:1/-1;}
+.pabx-overview-queues {grid-template-columns:minmax(0,1fr);}
+.pabx-overview-members {margin:0;}
+.pabx-overview-members li {padding:2px 0;font-weight:400;line-height:1.2;}
+.pabx-overview-members .pabx-state[data-tone] {color:var(--pabx-accent);}
+.pabx-day-totals {grid-template-columns:repeat(2,minmax(0,1fr));}
+.pabx-dashboard-tv .pabx-overview-body {grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;}
+.pabx-dashboard-tv .pabx-overview-body .pabx-overview-table,.pabx-dashboard-tv .pabx-overview-queues {max-height:none;overflow:visible;}
+.pabx-dashboard-tv .pabx-overview-table :is(th,td) {padding:3px 5px;font-size:clamp(11px,.88vw,15px);line-height:1.2;}
+.pabx-dashboard-tv .pabx-overview-queues {grid-template-columns:minmax(0,1fr);gap:4px;}
+.pabx-dashboard-tv .pabx-overview-queue-card {padding:3px 6px;}
+.pabx-dashboard-tv .pabx-overview-queue-card h3 {font-size:clamp(11px,.85vw,14px);}
+.pabx-dashboard-tv .pabx-overview-queue-card p {font-size:clamp(9px,.65vw,12px);max-width:24ch;}
+.pabx-dashboard-tv .pabx-overview-members li {font-size:clamp(10px,.8vw,13px);padding:1px 0;}
+.pabx-dashboard-tv .pabx-overview-members .pabx-state {font-size:clamp(10px,.75vw,12px);}
+.pabx-dashboard-tv .pabx-overview-alert {margin-top:3px;padding:3px 6px;font-size:11px;}
+.pabx-dashboard-tv .pabx-day-track {height:80px;}
+.pabx-dashboard-tv .pabx-day-chart {overflow-x:auto;}
+@media(max-width:900px) {
+  .pabx-overview-metrics,.pabx-dashboard-tv .pabx-overview-metrics {flex-wrap:wrap;}
+  .pabx-overview-metric {flex-basis:120px;}
+  .pabx-dashboard-tv .pabx-overview-body {grid-template-columns:minmax(0,1fr);}
+}
+@media(min-width:901px) and (max-height:850px) {
+  .pabx-dashboard-tv .pabx-overview-table :is(th,td) {padding-block:2px;}
+  .pabx-dashboard-tv .pabx-overview-queue-card {padding-block:2px;}
+}

@@ -19,16 +19,19 @@
   <div class="pabx-overview-metrics">
     {% for key, title, tone, symbol in [
       ('extensions_in_call', 'Em ligação', 'blue', '☎'),
-      ('waiting', 'Em espera', 'amber', '◷'),
-      ('longest_wait', 'Maior espera', 'blue', '◴'),
       ('available', 'Disponíveis', 'green', '✓'),
+      ('received_today', 'Recebidas hoje', 'blue', '↙'),
+      ('answered_today', 'Atendidas hoje', 'green', '☎'),
       ('abandoned', 'Abandonadas hoje', 'red', '×'),
-      ('average_wait', 'Espera média hoje', 'amber', '◷')
+      ('average_wait', 'Espera média', 'amber', '◷'),
+      ('total_wait', 'Tempo total de espera', 'amber', '◷'),
+      ('average_handle', 'Tempo médio de atendimento', 'blue', '◴'),
+      ('total_handle', 'Tempo total de atendimento', 'blue', '◴')
     ] %}
-    <article data-tone="{{ tone }}" class="pabx-overview-metric">
+    <article data-tone="{{ tone }}" class="pabx-overview-metric"{% if key not in ['extensions_in_call', 'available'] %} hidden{% endif %}>
       <span class="pabx-overview-icon" aria-hidden="true">{{ symbol }}</span>
       <div><h3>{{ title }}</h3><strong data-overview-metric="{{ key }}">—</strong>
-      {% if key in ['waiting', 'longest_wait'] %}<small>Tempo real · filas</small>{% elif key in ['abandoned', 'average_wait'] %}<small>Relatório do dia</small>{% endif %}</div>
+      {% if key in ['received_today', 'answered_today'] %}<small>CDR de entrada · geral</small>{% elif key not in ['extensions_in_call', 'available'] %}<small>Filas · hoje</small>{% endif %}</div>
     </article>
     {% endfor %}
   </div>
@@ -45,10 +48,10 @@
           {% endfor %}
         </div>
       </div>
-      <p id="pabx-team-source" class="muted">A API informa filas por ramal. Equipe, tempo no estado e chamada atual não são informados.</p>
+      <p id="pabx-team-source" class="muted">A API informa as filas atuais por ramal; não informa a equipe.</p>
       <div class="pabx-table-wrap pabx-overview-table" tabindex="0" aria-label="Equipe por ramal">
         <table class="client-table pabx-table">
-          <thead><tr><th scope="col">Pessoa / ramal</th><th scope="col">Filas</th><th scope="col">Situação</th><th scope="col">Tempo</th><th scope="col">Chamada atual</th></tr></thead>
+          <thead><tr><th scope="col">Ramal / pessoa</th><th scope="col">Filas</th><th scope="col">Situação</th></tr></thead>
           <tbody id="pabx-overview-extensions"></tbody>
         </table>
       </div>
@@ -67,7 +70,7 @@
     </div>
     <p class="muted pabx-day-population">Registros CDR de entrada · Dia de Brasília</p>
     <div class="pabx-day-totals">
-      {% for key, title in [('received', 'Recebidas'), ('answered', 'Atendidas'), ('abandoned', 'Abandonadas'), ('wait', 'Espera média')] %}
+      {% for key, title in [('received', 'Recebidas'), ('answered', 'Atendidas')] %}
       <div><span>{{ title }}</span><strong data-day-metric="{{ key }}">—</strong></div>
       {% endfor %}
     </div>
@@ -76,7 +79,7 @@
       <h3>Registros recebidos por horário</h3>
       <div id="pabx-day-bars"></div>
     </div>
-    <div id="pabx-wait-chart" class="pabx-day-chart">
+    <div id="pabx-wait-chart" class="pabx-day-chart" hidden>
       <h3>Espera média por hora · filas</h3>
       <p id="pabx-queue-metric-note" class="muted">Aguardando relatório confirmado.</p>
       <div id="pabx-wait-bars" hidden></div>

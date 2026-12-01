@@ -104,7 +104,8 @@ def report_rows(client, kind, scope, day, single, deadline):
 
 
 def daily_metrics(client, queues, selected=()):
-    empty = {'abandoned': None, 'average_wait': None, 'hourly_wait': [None] * 24}
+    empty = {'abandoned': None, 'average_wait': None, 'total_wait': None,
+             'average_handle': None, 'total_handle': None, 'hourly_wait': [None] * 24}
     scope = confirmed_queues(queues, selected)
     if scope is None or (len(scope) != len(queues) and len(scope) != 1):
         return empty
@@ -121,7 +122,9 @@ def daily_metrics(client, queues, selected=()):
         if kind in ('vc', 'vcab') and len(rows) == 1:
             empty['abandoned'] = nonnegative_int(rows[0].get('abandonadas'))
         elif kind == 'ted' and len(rows) == 1:
-            empty['average_wait'] = duration_seconds(rows[0].get('tme'))
+            for key, field in (('average_wait', 'tme'), ('total_wait', 'tte'),
+                               ('average_handle', 'tma'), ('total_handle', 'tta')):
+                empty[key] = duration_seconds(rows[0].get(field))
         elif kind == 'teh':
             hours = {}
             for row in rows:
