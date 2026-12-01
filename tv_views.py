@@ -41,8 +41,12 @@ def summarize_tv_cdr(rows):
             hours[int(match[1])] += 1
         else:
             missing_hour += 1
-    return {"received_today": len(inbound),
-            "answered_today": sum(row.get("status", "").strip().casefold() == "atendida" for row in inbound),
+    answered = [row for row in inbound if row.get("status", "").strip().casefold() == "atendida"]
+    values = [row.get("answer_seconds") for row in answered]
+    total = sum(values) if all(type(n) is int and n >= 0 for n in values) else None
+    mean = (2 * total + len(values)) // (2 * len(values)) if total is not None and values else None
+    return {"received_today": len(inbound), "answered_today": len(answered),
+            "cdr_average_handle": mean, "cdr_total_handle": total,
             "received_hours": hours, "missing_hour": missing_hour}
 
 

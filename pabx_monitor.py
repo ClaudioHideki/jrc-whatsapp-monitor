@@ -10,7 +10,7 @@ from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
 from pabx import PABXError, nonnegative_int, object_rows, pages
-from pabx_queue_metrics import daily_metrics
+from pabx_queue_metrics import daily_metrics, duration_seconds
 from tv_views import summarize_tv_cdr
 
 
@@ -395,6 +395,10 @@ def cdr_data(client, start, end, stop, recording_key, extensions, people=()):
             "recording_id": recording_id,
             **cdr_identity(row, extensions, people),
             "duration": cdr_duration(row),
+            # Verified on two real filtered CDR reports against total_segundos.
+            "answer_seconds": (row["tempo_atendimento"] if type(row.get("tempo_atendimento")) is int
+                               and row["tempo_atendimento"] >= 0
+                               else duration_seconds(row.get("tempo_atendimento"))),
         })
     ids = Counter(row["uniqueid"] for row in entries if row["uniqueid"])
     for row in entries:

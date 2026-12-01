@@ -214,8 +214,13 @@ class PABXClient:
             allowed_report = (
                 method == "POST" and resource == "relatorio-fila/search" and payload is None
                 and isinstance(params, dict) and {"r_tp", "di", "df"} <= set(params)
-                and set(params) <= {"r_tp", "di", "df", "fila"}
-                and params.get("r_tp") in ("vc", "vcab", "ted", "teh", "tf")
+                and (
+                    (set(params) <= {"r_tp", "di", "df", "fila"}
+                     and params.get("r_tp") in ("vc", "vcab", "ted", "teh", "tf"))
+                    or (set(params) <= {"r_tp", "di", "df", "fila", "paginacao", "page"}
+                        and params.get("r_tp") == "all" and params.get("paginacao") == 50
+                        and type(params.get("page")) is int and 1 <= params["page"] <= 20)
+                )
                 and isinstance(params.get("di"), str) and params["di"] == params["df"]
                 and len(params["di"]) == 10
                 and ("fila" not in params or isinstance(params["fila"], str) and 0 < len(params["fila"]) <= 150)

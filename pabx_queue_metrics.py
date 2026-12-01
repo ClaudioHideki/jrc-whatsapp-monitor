@@ -3,7 +3,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from pabx import PABXError, nonnegative_int
+from pabx import PABXError, nonnegative_int, pages
 
 
 def duration_seconds(value):
@@ -222,10 +222,89 @@ def abandoned_wait_times(rows, scope, count):
     return (rounded_average(total, count) if average_confirmed else None), total
 
 
+def detailed_queue_rows(client, scope, day, single, deadline):
+    params = {'r_tp': 'all', 'di': day, 'df': day, 'paginacao': 50}
+    if single:
+        params['fila'] = scope[0]['code']
+
+    def fetch(page):
+        response = client.query('POST', 'relatorio-fila/search',
+                                params=dict(params, page=page), deadline=deadline)
+        if response.get('tipo') != 'all' or not echoed_scope(
+                response.get('filas'), scope, client.config.account):
+            raise PABXError('scope_mismatch')
+        result = response.get('dados')
+        if isinstance(result, dict) and isinstance(result.get('data'), list):
+            for row in result['data']:
+                if isinstance(row, dict) and row.get('accountcode') is not None and str(row['accountcode']).strip() != client.config.account:
+                    raise PABXError('scope_mismatch')
+        return result
+
+    return pages(fetch, limit=20)
+
+
+def detailed_wait_metrics(rows, volume, scope, day):
+    """Use detailed terminal events only when the full population reconciles."""
+    if rows is None or volume is None:
+        return None
+    if not rows and not volume:
+        return {'queue_wait_count': 0, 'total_wait': 0, 'average_wait': None}
+    if not rows or not volume or volume_abandoned(volume, day) is None:
+        return None
+    expected = [tuple(nonnegative_int(r.get(k)) for k in
+                      ('total', 'atendidas', 'abandonadas')) for r in volume]
+    if any(any(v is None for v in values) or values[0] != values[1] + values[2]
+           for values in expected):
+        return None
+    expected_total, expected_answered, expected_abandoned = map(sum, zip(*expected))
+    if len(rows) != expected_total:
+        return None
+    local_day = datetime.strptime(day, '%Y-%m-%d').strftime('%d-%m-%Y')
+    seen = set()
+    holds = []
+    per_hour = {}
+    abandoned = answered = 0
+    for row in rows:
+        queue = row.get('fila')
+        matches = [q['code'] for q in scope if type(queue) in (str, int)
+                   and str(queue) in (q['code'], q.get('name'), str(q.get('provider_id')))]
+        callid = row.get('callid')
+        if len(matches) != 1 or type(callid) not in (str, int) or not str(callid).strip():
+            return None
+        identity = (matches[0], str(callid))
+        if identity in seen:
+            return None
+        seen.add(identity)
+        event = str(row.get('event', '')).strip().upper()
+        if event == 'ABANDON':
+            abandoned += 1
+        elif event in ('COMPLETECALLER', 'COMPLETEAGENT'):
+            answered += 1
+        else:
+            return None
+        hold = nonnegative_int(row.get('holdtime'))
+        if hold is None:
+            return None
+        stamp = row.get('tempo')
+        match = re.fullmatch(r'(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})[ T]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?', stamp) if isinstance(stamp, str) else None
+        if not match or match[1] not in (day, local_day):
+            return None
+        holds.append(hold)
+        per_hour.setdefault(int(match[2]), []).append(hold)
+    if (answered, abandoned) != (expected_answered, expected_abandoned):
+        return None
+    return {'queue_wait_count': len(holds), 'total_wait': sum(holds),
+            'average_wait': rounded_average(sum(holds), len(holds)),
+            'hourly_wait': [rounded_average(sum(per_hour[h]), len(per_hour[h]))
+                            if h in per_hour else None for h in range(24)],
+            'wait_source': 'all'}
+
+
 def daily_metrics(client, queues, selected=()):
     empty = {'abandoned': None, 'average_wait': None, 'total_wait': None,
              'average_handle': None, 'total_handle': None, 'hourly_wait': [None] * 24,
-             'abandoned_average_wait': None, 'abandoned_total_wait': None}
+             'abandoned_average_wait': None, 'abandoned_total_wait': None,
+             'queue_wait_count': None, 'wait_source': None}
     scope = confirmed_queues(queues, selected)
     if scope is None or (len(scope) != len(queues) and len(scope) != 1):
         return empty
@@ -234,8 +313,17 @@ def daily_metrics(client, queues, selected=()):
     deadline = time.monotonic() + 45
     reports = {}
     # Query the working reports before the endpoints that may fail or time out.
-    for kind in ('vc', 'vcab', 'tf', 'ted', 'teh'):
+    for kind in ('vc', 'vcab', 'tf', 'all', 'ted', 'teh'):
         try:
+            if kind == 'all':
+                details = detailed_queue_rows(client, scope, day, single, deadline)
+                confirmed = detailed_wait_metrics(details, reports.get('vc'), scope, day)
+                if confirmed is not None and (
+                        confirmed['queue_wait_count'] != 0 or reports.get('vcab') == []):
+                    empty.update(confirmed)
+                continue
+            if kind in ('ted', 'teh') and empty['queue_wait_count'] is not None:
+                continue
             rows = report_rows(client, kind, scope, day, single, deadline)
         except PABXError:
             continue
@@ -248,6 +336,8 @@ def daily_metrics(client, queues, selected=()):
             for key, field in (('average_wait', 'tme'), ('total_wait', 'tte'),
                                ('average_handle', 'tma'), ('total_handle', 'tta')):
                 empty[key] = duration_seconds(rows[0].get(field))
+            if empty['average_wait'] is not None or empty['total_wait'] is not None:
+                empty['wait_source'] = 'ted'
         elif kind == 'teh':
             hours = {}
             for row in rows:

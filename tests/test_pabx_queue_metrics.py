@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from pabx_queue_metrics import waiting_metrics, daily_metrics, duration_seconds, echoed_scope, confirmed_abandoned, report_rows, agent_times, abandoned_wait_times
+from pabx_queue_metrics import waiting_metrics, daily_metrics, duration_seconds, echoed_scope, confirmed_abandoned, report_rows, agent_times, abandoned_wait_times, detailed_queue_rows, detailed_wait_metrics
 
 QUEUES = [{'code':'suporte', 'provider_id': 1}, {'code':'vendas', 'provider_id': 2}]
 
@@ -15,6 +15,9 @@ class Client:
             ids = kwargs['payload']['queue']
             return {'status':'success','totalQueues':len(ids),'waitingCalls':3,'payload':{'status':'ok','filters':{'queues':[999] if self.invalid else ids}}}
         p = kwargs['params']; kind = p['r_tp']; names = [p['fila']] if 'fila' in p else ['suporte','vendas']
+        if kind == 'all':
+            return {'tipo':kind,'filas':['outside'] if self.invalid else names,
+                    'dados':{'current_page':1,'last_page':1,'total':0,'data':[]}}
         rows = {'vc':[{'abandonadas':4}], 'vcab':[], 'tf':[], 'ted':[{'TME':'00:01:12','TTE':'00:12:00','TMA':'00:03:00','TTA':'00:30:00'}], 'teh':[{'hora':'08:00','TME':'00:00:40'}]}[kind]
         return {'tipo':kind,'filas':['outside'] if self.invalid else names,'dados':rows}
 
@@ -101,7 +104,7 @@ class QueueMetricsTests(unittest.TestCase):
             def query(self, method, path, **kwargs):
                 params = kwargs['params']
                 kind = params['r_tp']
-                if kind in ('ted', 'teh'):
+                if kind in ('all', 'ted', 'teh'):
                     raise PABXError('unavailable')
                 day = params['di']
                 rows = {
@@ -136,3 +139,54 @@ class QueueMetricsTests(unittest.TestCase):
         self.assertIsNone(metrics['average_wait'])
         self.assertEqual(metrics['abandoned_total_wait'], 0)
         self.assertIsNone(metrics['abandoned_average_wait'])
+
+    def test_detailed_wait_requires_reconciled_terminal_records(self):
+        day = '2026-11-30'
+        volume = [{'dia':'30-11-2026','tempo':'09:00','total':2,'abandonadas':'1','atendidas':'1'}]
+        rows = [
+            {'tempo':'2026-11-30 09:10:00','fila':'suporte','callid':'1','event':'ABANDON','holdtime':'59','callduration':0},
+            {'tempo':'2026-11-30 09:20:00','fila':'suporte','callid':'2','event':'COMPLETECALLER','holdtime':'41','callduration':475},
+        ]
+        result = detailed_wait_metrics(rows, volume, QUEUES, day)
+        self.assertEqual(result['total_wait'], 100)
+        self.assertEqual(result['average_wait'], 50)
+        self.assertEqual(result['hourly_wait'][9], 50)
+        self.assertEqual(result['queue_wait_count'], 2)
+        self.assertEqual(detailed_wait_metrics([], [], QUEUES, day),
+                         {'queue_wait_count':0,'total_wait':0,'average_wait':None})
+        self.assertIsNone(detailed_wait_metrics(rows[:1], volume, QUEUES, day))
+        self.assertIsNone(detailed_wait_metrics([], volume, QUEUES, day))
+        self.assertIsNone(detailed_wait_metrics([], None, QUEUES, day))
+        for changes in ({'fila':'foreign'}, {'event':'UNKNOWN'}, {'holdtime':None},
+                        {'tempo':'2026-12-01 09:10:00'}, {'callid':'2'}):
+            self.assertIsNone(detailed_wait_metrics([dict(rows[0], **changes), rows[1]], volume, QUEUES, day))
+        incomplete = [{'dia':'30-11-2026','tempo':'09:00','total':3,'abandonadas':'1','atendidas':'2'}]
+        self.assertIsNone(detailed_wait_metrics(rows, incomplete, QUEUES, day))
+
+    def test_detail_pagination_and_scope(self):
+        from pabx import PABXError
+        class DetailClient(Client):
+            def query(self, method, path, **kwargs):
+                p = kwargs['params']
+                self.calls.append(p)
+                page = p['page']
+                return {'tipo':'all','filas':['foreign'] if self.invalid else ['suporte','vendas'],
+                        'dados':{'current_page':page,'last_page':2,'total':2,
+                                 'data':[{'callid':str(page)}]}}
+        c=DetailClient()
+        self.assertEqual(detailed_queue_rows(c, QUEUES, '2026-12-01', False, None),
+                         [{'callid':'1'},{'callid':'2'}])
+        self.assertEqual([p['page'] for p in c.calls], [1,2])
+        with self.assertRaises(PABXError):
+            detailed_queue_rows(DetailClient(True), QUEUES, '2026-12-01', False, None)
+
+    def test_confirmed_empty_detail_total_zero_not_average(self):
+        class NoCalls(Client):
+            def query(self, method, path, **kwargs):
+                kind = kwargs['params']['r_tp']
+                return {'tipo':kind,'filas':['suporte','vendas'],
+                        'dados':{'current_page':1,'last_page':1,'total':0,'data':[]} if kind=='all' else []}
+        result = daily_metrics(NoCalls(), QUEUES)
+        self.assertEqual(result['queue_wait_count'], 0)
+        self.assertEqual(result['total_wait'], 0)
+        self.assertIsNone(result['average_wait'])
