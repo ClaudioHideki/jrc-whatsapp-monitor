@@ -610,3 +610,22 @@ html[data-theme="dark"] .pabx label input, html[data-theme="dark"] .pabx label s
   .pabx-dashboard-tv .pabx-overview-table :is(th,td) {padding-block:2px;}
   .pabx-dashboard-tv .pabx-overview-queue-card {padding-block:2px;}
 }
+
+/* 20261201-4: keep roster status pills within the actual row height. */
+.pabx-overview-table table td:last-child { padding-block:2px; vertical-align:middle; }
+.pabx-overview-table .pabx-state[data-tone],
+.pabx-dashboard-tv .pabx-overview-table .pabx-state[data-tone] {
+  display:inline-flex;
+  align-items:center;
+  max-width:100%;
+  box-sizing:border-box;
+  padding:1px 6px;
+  margin:0;
+  border-radius:999px;
+  font-size:clamp(10px,.8vw,12px);
+  font-weight:600;
+  line-height:1.15;
+  vertical-align:middle;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
