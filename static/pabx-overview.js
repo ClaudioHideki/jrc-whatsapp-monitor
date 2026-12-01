@@ -1,4 +1,4 @@
-import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-5";
+import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-6";
 
 (() => {
   const byId = id => document.getElementById(id);
@@ -131,12 +131,24 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       const isDuration = ["average_wait", "total_wait", "average_handle", "total_handle"].includes(key);
       const isDailyQueue = key === "abandoned" || isDuration;
       const primary = key === "extensions_in_call" || key === "available";
+      const fallbackKey = key === "average_wait" ? "abandoned_average_wait"
+        : key === "total_wait" ? "abandoned_total_wait" : null;
+      const useAbandonment = fallbackKey && count(queueDaily[key]) == null &&
+        count(queueDaily[fallbackKey]) != null;
       const value = live && knownQueue ? count(isCdr ? (scoped ? null : cdrTotals[key])
-        : isDailyQueue ? queueDaily[key] : live.indicators?.[key] == null ? null
+        : isDailyQueue ? queueDaily[useAbandonment ? fallbackKey : key] : live.indicators?.[key] == null ? null
           : scoped ? computed[key] : live.indicators[key]) : null;
       metric.textContent = value == null ? "—" : isDuration ? fmtDuration(value) : number.format(value);
       const card = metric.closest("article");
-      if (card) card.hidden = !primary && value == null;
+      if (card) {
+        card.hidden = !primary && value == null;
+        if (fallbackKey) {
+          const heading = card.querySelector("h3");
+          if (heading) heading.textContent = key === "average_wait"
+            ? (useAbandonment ? "Espera média (abandonos)" : "Espera média")
+            : (useAbandonment ? "Espera total (abandonos)" : "Tempo total de espera");
+        }
+      }
     }
     for (const filter of filters) {
       const state = filter.dataset.overviewFilter;

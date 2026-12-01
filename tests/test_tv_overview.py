@@ -34,3 +34,23 @@ class TVOverviewTests(unittest.TestCase):
         stale = tv_overview_context(data, (), "", "all", report, False)
         self.assertFalse(stale["roster"])
         self.assertFalse(stale["queue_cards"])
+
+    def test_fallback_wait_labels_and_zero_totals(self):
+        data = {"queues":[],"extensions":[],"indicators":{"available":0,"extensions_in_call":0}}
+        report = {"abandoned":2,"abandoned_average_wait":50,"abandoned_total_wait":99,
+                  "average_handle":406,"total_handle":7312}
+        metrics = {m["key"]:m for m in tv_overview_context(data, (), "", "all", report, True)["metrics"]}
+        self.assertEqual(metrics["average_wait"]["title"], "Espera média (abandonos)")
+        self.assertEqual(metrics["average_wait"]["value"], "00:00:50")
+        self.assertEqual(metrics["total_wait"]["title"], "Espera total (abandonos)")
+        self.assertEqual(metrics["total_wait"]["value"], "00:01:39")
+        self.assertEqual(metrics["total_handle"]["value"], "02:01:52")
+        general = dict(report, average_wait=10, total_wait=20)
+        metrics = {m["key"]:m for m in tv_overview_context(data, (), "", "all", general, True)["metrics"]}
+        self.assertEqual(metrics["average_wait"]["title"], "Espera média")
+        self.assertEqual(metrics["average_wait"]["value"], "00:00:10")
+        empty = {"abandoned":0,"total_handle":0,"abandoned_total_wait":0}
+        metrics = {m["key"]:m for m in tv_overview_context(data, (), "", "all", empty, True)["metrics"]}
+        self.assertNotIn("average_wait", metrics)
+        self.assertNotIn("average_handle", metrics)
+        self.assertEqual(metrics["total_handle"]["value"], "00:00:00")

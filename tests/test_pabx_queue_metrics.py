@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from pabx_queue_metrics import waiting_metrics, daily_metrics, duration_seconds, echoed_scope, confirmed_abandoned, report_rows
+from pabx_queue_metrics import waiting_metrics, daily_metrics, duration_seconds, echoed_scope, confirmed_abandoned, report_rows, agent_times, abandoned_wait_times
 
 QUEUES = [{'code':'suporte', 'provider_id': 1}, {'code':'vendas', 'provider_id': 2}]
 
@@ -15,7 +15,7 @@ class Client:
             ids = kwargs['payload']['queue']
             return {'status':'success','totalQueues':len(ids),'waitingCalls':3,'payload':{'status':'ok','filters':{'queues':[999] if self.invalid else ids}}}
         p = kwargs['params']; kind = p['r_tp']; names = [p['fila']] if 'fila' in p else ['suporte','vendas']
-        rows = {'vc':[{'abandonadas':4}], 'vcab':[], 'ted':[{'TME':'00:01:12','TTE':'00:12:00','TMA':'00:03:00','TTA':'00:30:00'}], 'teh':[{'hora':'08:00','TME':'00:00:40'}]}[kind]
+        rows = {'vc':[{'abandonadas':4}], 'vcab':[], 'tf':[], 'ted':[{'TME':'00:01:12','TTE':'00:12:00','TMA':'00:03:00','TTA':'00:30:00'}], 'teh':[{'hora':'08:00','TME':'00:00:40'}]}[kind]
         return {'tipo':kind,'filas':['outside'] if self.invalid else names,'dados':rows}
 
 class QueueMetricsTests(unittest.TestCase):
@@ -70,3 +70,69 @@ class QueueMetricsTests(unittest.TestCase):
         self.assertIsNone(report_rows(EmptyClient(True), 'vc', QUEUES, '2026-12-01', False, None))
         self.assertEqual(daily_metrics(EmptyClient(), QUEUES)['abandoned'], 0)
         self.assertIsNone(daily_metrics(EmptyClient(True), QUEUES)['abandoned'])
+
+    def test_agent_times_are_weighted_by_calls(self):
+        # Illustrative counts reproduce the per-agent TMA/TTA shape seen in production.
+        rows = [
+            {'agent':'A','qtd_chamadas':7,'tta':'01:36:08','tma':'00:13:44'},
+            {'agent':'B','qtd_chamadas':'5','tta':'00:02:50','tma':'00:00:34'},
+            {'agent':'C','qtd_chamadas':2,'tta':'00:15:50','tma':'00:07:55'},
+            {'agent':'D','qtd_chamadas':4,'tta':'00:07:04','tma':'00:01:46'},
+        ]
+        self.assertEqual(agent_times(rows), (406, 7312))
+        self.assertEqual(agent_times([]), (None, 0))
+        self.assertEqual(agent_times(None), (None, None))
+        self.assertEqual(agent_times(rows + rows[:1]), (None, None))
+        self.assertEqual(agent_times([dict(rows[0], qtd_chamadas=None)]), (None, 5768))
+        self.assertEqual(agent_times([dict(rows[0], tma='00:00:01')]), (None, 5768))
+        self.assertEqual(agent_times([dict(rows[0], tta=5768)]), (None, None))
+
+    def test_abandonment_wait_is_not_general_wait(self):
+        rows = [{'queuename':'suporte','quantidade':2,'tte':'00:01:39','tme':'00:00:50'}]
+        self.assertEqual(abandoned_wait_times(rows, QUEUES, 2), (50, 99))
+        self.assertEqual(abandoned_wait_times(rows, QUEUES, 3), (None, None))
+        self.assertEqual(abandoned_wait_times([], QUEUES, 0), (None, 0))
+        self.assertEqual(abandoned_wait_times(None, QUEUES, 0), (None, None))
+        self.assertEqual(abandoned_wait_times(rows+rows, QUEUES, 4), (None, None))
+
+    def test_real_report_shape_when_general_wait_api_fails(self):
+        from pabx import PABXError
+        class RealClient(Client):
+            def query(self, method, path, **kwargs):
+                params = kwargs['params']
+                kind = params['r_tp']
+                if kind in ('ted', 'teh'):
+                    raise PABXError('unavailable')
+                day = params['di']
+                rows = {
+                    'vc': [
+                        {'dia':day,'tempo':'09:00','total':1,'abandonadas':'1','atendidas':'0'},
+                        {'dia':day,'tempo':'11:00','total':2,'abandonadas':'1','atendidas':'1'},
+                    ],
+                    'vcab':[{'queuename':'suporte','quantidade':2,'tte':'00:01:39','tme':'00:00:50'}],
+                    'tf':[{'agent':'A','qtd_chamadas':2,'tta':'00:00:20','tma':'00:00:10'},
+                          {'agent':'B','qtd_chamadas':1,'tta':'00:00:40','tma':'00:00:40'}],
+                }[kind]
+                return {'tipo':kind,'filas':['suporte','vendas'],'dados':rows}
+        metrics = daily_metrics(RealClient(), QUEUES)
+        self.assertEqual(metrics['abandoned'], 2)
+        self.assertEqual(metrics['average_handle'], 20)
+        self.assertEqual(metrics['total_handle'], 60)
+        self.assertIsNone(metrics['average_wait'])
+        self.assertIsNone(metrics['total_wait'])
+        self.assertEqual(metrics['abandoned_average_wait'], 50)
+        self.assertEqual(metrics['abandoned_total_wait'], 99)
+        self.assertTrue(all(v is None for v in metrics['hourly_wait']))
+
+    def test_empty_agent_report_requires_volume_confirmation(self):
+        class EmptyClient(Client):
+            def query(self, method, path, **kwargs):
+                kind = kwargs['params']['r_tp']
+                return {'tipo':kind,'filas':['suporte','vendas'],'dados':[]}
+        metrics = daily_metrics(EmptyClient(), QUEUES)
+        self.assertEqual(metrics['abandoned'], 0)
+        self.assertEqual(metrics['total_handle'], 0)
+        self.assertIsNone(metrics['average_handle'])
+        self.assertIsNone(metrics['average_wait'])
+        self.assertEqual(metrics['abandoned_total_wait'], 0)
+        self.assertIsNone(metrics['abandoned_average_wait'])

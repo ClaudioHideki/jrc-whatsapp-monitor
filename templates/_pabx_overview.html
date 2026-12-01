@@ -31,7 +31,7 @@
     <article data-tone="{{ tone }}" class="pabx-overview-metric"{% if key not in ['extensions_in_call', 'available'] %} hidden{% endif %}>
       <span class="pabx-overview-icon" aria-hidden="true">{{ symbol }}</span>
       <div><h3>{{ title }}</h3><strong data-overview-metric="{{ key }}">—</strong>
-      {% if key in ['received_today', 'answered_today'] %}<small>CDR de entrada · geral</small>{% elif key not in ['extensions_in_call', 'available'] %}<small>Filas · hoje</small>{% endif %}</div>
+      {% if key in ['received_today', 'answered_today'] %}<small>CDR de entrada · geral</small>{% elif key not in ['extensions_in_call', 'available'] %}<small>Relatório de filas · hoje</small>{% endif %}</div>
     </article>
     {% endfor %}
   </div>

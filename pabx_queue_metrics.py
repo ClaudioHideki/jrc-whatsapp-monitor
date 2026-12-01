@@ -116,7 +116,7 @@ def volume_abandoned(rows, day):
         if len(rows) > 1 or hour is not None:
             if row.get('dia') not in (day, local_day) or not isinstance(hour, str):
                 return None
-            if not re.fullmatch(r'(?:[01]\\d|2[0-3]):00', hour) or hour in hours:
+            if not re.fullmatch(r'(?:[01][0-9]|2[0-3]):00', hour) or hour in hours:
                 return None
             hours.add(hour)
         value = nonnegative_int(row.get('abandonadas'))
@@ -166,9 +166,66 @@ def confirmed_abandoned(volume, abandoned, scope, day):
     return None
 
 
+def rounded_average(total, count):
+    return (2 * total + count) // (2 * count) if count else None
+
+
+def agent_times(rows):
+    """tf groups reported talk time by agent. Never average the agent averages."""
+    if rows is None:
+        return None, None
+    seen = set()
+    total, calls = 0, 0
+    average_confirmed = True
+    for row in rows:
+        agent = row.get('agent')
+        if type(agent) not in (str, int) or not str(agent).strip():
+            return None, None
+        agent = str(agent).strip()
+        if agent in seen:
+            return None, None
+        seen.add(agent)
+        count = nonnegative_int(row.get('qtd_chamadas'))
+        duration = duration_seconds(row.get('tta'))
+        mean = duration_seconds(row.get('tma'))
+        if duration is None or (count == 0 and duration != 0):
+            return None, None
+        total += duration
+        if count is None:
+            average_confirmed = False
+            continue
+        calls += count
+        if count and (mean is None or abs(mean - rounded_average(duration, count)) > 1):
+            average_confirmed = False
+    return (rounded_average(total, calls) if average_confirmed else None), total
+
+
+def abandoned_wait_times(rows, scope, count):
+    """vcab timings describe abandoned calls only, not all queue calls."""
+    if rows is None or count is None:
+        return None, None
+    if not rows:
+        return (None, 0) if count == 0 else (None, None)
+    if abandoned_by_queue(rows, scope) != count:
+        return None, None
+    total = 0
+    average_confirmed = True
+    for row in rows:
+        quantity = nonnegative_int(row.get('quantidade'))
+        duration = duration_seconds(row.get('tte'))
+        mean = duration_seconds(row.get('tme'))
+        if duration is None or (quantity == 0 and duration != 0):
+            return None, None
+        total += duration
+        if quantity and (mean is None or abs(mean - rounded_average(duration, quantity)) > 1):
+            average_confirmed = False
+    return (rounded_average(total, count) if average_confirmed else None), total
+
+
 def daily_metrics(client, queues, selected=()):
     empty = {'abandoned': None, 'average_wait': None, 'total_wait': None,
-             'average_handle': None, 'total_handle': None, 'hourly_wait': [None] * 24}
+             'average_handle': None, 'total_handle': None, 'hourly_wait': [None] * 24,
+             'abandoned_average_wait': None, 'abandoned_total_wait': None}
     scope = confirmed_queues(queues, selected)
     if scope is None or (len(scope) != len(queues) and len(scope) != 1):
         return empty
@@ -176,12 +233,13 @@ def daily_metrics(client, queues, selected=()):
     single = len(scope) == 1
     deadline = time.monotonic() + 45
     reports = {}
-    for kind in ('vc', 'vcab', 'ted', 'teh'):
+    # Query the working reports before the endpoints that may fail or time out.
+    for kind in ('vc', 'vcab', 'tf', 'ted', 'teh'):
         try:
             rows = report_rows(client, kind, scope, day, single, deadline)
         except PABXError:
             continue
-        if kind in ('vc', 'vcab'):
+        if kind in ('vc', 'vcab', 'tf'):
             reports[kind] = rows
             continue
         if rows is None:
@@ -202,4 +260,18 @@ def daily_metrics(client, queues, selected=()):
                 hours[hour] = duration_seconds(row.get('tme'))
             empty['hourly_wait'] = [hours.get(h) for h in range(24)]
     empty['abandoned'] = confirmed_abandoned(reports.get('vc'), reports.get('vcab'), scope, day)
+    average, total = agent_times(reports.get('tf'))
+    # An empty tf report is a reported zero total only when vc independently
+    # confirms no attended queue records (including a valid empty response).
+    volume = reports.get('vc')
+    if reports.get('tf') == [] and not (volume == [] or (
+            volume and volume_abandoned(volume, day) is not None and
+            all(nonnegative_int(row.get('atendidas')) == 0 for row in volume))):
+        total = None
+    if empty['average_handle'] is None:
+        empty['average_handle'] = average
+    if empty['total_handle'] is None:
+        empty['total_handle'] = total
+    avg_ab, total_ab = abandoned_wait_times(reports.get('vcab'), scope, empty['abandoned'])
+    empty['abandoned_average_wait'], empty['abandoned_total_wait'] = avg_ab, total_ab
     return empty

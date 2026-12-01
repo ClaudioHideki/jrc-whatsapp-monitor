@@ -476,7 +476,7 @@ class RouteTests(unittest.TestCase):
             result = self.client.get(path)
             self.assertEqual(result.status_code, 200)
             self.assertEqual(result.headers["Cache-Control"], "no-store")
-            self.assertIn(b'data-tv-overview-version="20261201-5"', result.data)
+            self.assertIn(b'data-tv-overview-version="20261201-6"', result.data)
             self.assertIn(b'http-equiv="refresh" content="15"', result.data)
             self.assertNotIn(b"<script", result.data)
             self.assertIn(b"Equipe ao vivo", result.data)

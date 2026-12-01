@@ -117,9 +117,15 @@ def tv_overview_context(data, selected, search, state, report, live):
                 value = counts["in_call" if key == "extensions_in_call" else "available"]
         else:
             value = None if scoped and key in ("received_today", "answered_today") else report.get(key)
+        if value is None and key in ("average_wait", "total_wait"):
+            fallback = "abandoned_average_wait" if key == "average_wait" else "abandoned_total_wait"
+            value = report.get(fallback)
+            if value is not None:
+                title = "Espera média (abandonos)" if key == "average_wait" else "Espera total (abandonos)"
         value = tv_metric_value(value, duration)
         if primary or value is not None:
-            metrics.append({"key": key, "title": title, "tone": tone, "value": value or "—"})
+            source = "" if primary else ("CDR de entrada" if key in ("received_today", "answered_today") else "Relatório de filas")
+            metrics.append({"key": key, "title": title, "tone": tone, "value": value or "—", "source": source})
     return {"live": live, "invalid": invalid, "selected": selected, "search": search, "state": state,
             "counts": counts, "roster": roster, "queues": queues, "queue_cards": queue_cards,
             "metrics": metrics, "received": None if scoped else tv_metric_value(report.get("received_today")),
