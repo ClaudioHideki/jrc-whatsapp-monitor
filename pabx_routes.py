@@ -451,7 +451,7 @@ def register_pabx(app, login_required, login_user, login_password):
     @routes.get("/api/pabx/status")
     @api_auth
     def status():
-        return jsonify(dict(status_snapshot(), ui_version="20261201-6"))
+        return jsonify(dict(status_snapshot(), ui_version="20261201-7"))
 
     @routes.get("/tv/pabx")
     def tv():

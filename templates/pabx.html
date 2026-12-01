@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>JRC Monitoramento PABX</title>
   <noscript><meta http-equiv="refresh" content="0;url={{ url_for('pabx.tv', visao='geral') }}"></noscript>
-  <script id="tv-fallback" src="{{ url_for('static', filename='tv-fallback.js', v='20261201-6') }}" data-monitor="pabx" data-tv-url="{{ url_for('pabx.tv', visao='geral') }}"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261201-6') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css', v='20261201-6') }}">
+  <script id="tv-fallback" src="{{ url_for('static', filename='tv-fallback.js', v='20261201-7') }}" data-monitor="pabx" data-tv-url="{{ url_for('pabx.tv', visao='geral') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261201-7') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css', v='20261201-7') }}">
 </head>
 <body class="pabx-dashboard{{ ' pabx-dashboard-tv' if tv_overview else '' }}">
 <header class="topbar">
@@ -19,7 +19,7 @@
     </div>
   </div>
   <div class="actions">
-    <div class="top-meta pabx-header-status">Última coleta válida <strong id="pabx-time">—</strong><small class="pabx-ui-version">TV / CDR 20261201-6</small></div>
+    <div class="top-meta pabx-header-status">Última coleta válida <strong id="pabx-time">—</strong><small class="pabx-ui-version">TV / CDR 20261201-7</small></div>
     {% if tv_overview %}
     <a href="{{ url_for('pabx.page') }}" data-overview-mode-link class="top-link">Painel completo</a>
     {% else %}
@@ -33,7 +33,7 @@
     {% endif %}
   </div>
 </header>
-<main class="container pabx" data-status-url="{{ url_for('pabx.status') }}" data-revision="{{ revision }}" data-ui-version="20261201-6"
+<main class="container pabx" data-status-url="{{ url_for('pabx.status') }}" data-revision="{{ revision }}" data-ui-version="20261201-7"
       data-queue-metrics-url="{{ url_for('pabx.queue_metrics') }}" data-cdr-url="{{ url_for('pabx.history') }}"{% if not tv_overview %} data-export-url="{{ url_for('pabx.export_history') }}"
       data-recording-url="{{ url_for('pabx.recording', recording_id='RECORDING_ID') }}"
       data-recordings-zip-url="{{ url_for('pabx.recordings_zip') }}" data-csrf="{{ csrf }}"{% endif %}>
@@ -191,6 +191,6 @@
   {% endif %}
 </main>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>
-<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261201-6') }}"></script>
+<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261201-7') }}"></script>
 </body>
 </html>

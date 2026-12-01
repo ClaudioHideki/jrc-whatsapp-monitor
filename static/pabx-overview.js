@@ -1,4 +1,4 @@
-import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-6";
+import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-7";
 
 (() => {
   const byId = id => document.getElementById(id);
@@ -128,25 +128,26 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
     for (const metric of overview.querySelectorAll("[data-overview-metric]")) {
       const key = metric.dataset.overviewMetric;
       const isCdr = key === "received_today" || key === "answered_today";
-      const isDuration = ["average_wait", "total_wait", "average_handle", "total_handle"].includes(key);
+      const isHandle = key === "average_handle" || key === "total_handle";
+      const isDuration = isHandle || key === "average_wait" || key === "total_wait";
       const isDailyQueue = key === "abandoned" || isDuration;
       const primary = key === "extensions_in_call" || key === "available";
-      const fallbackKey = key === "average_wait" ? "abandoned_average_wait"
-        : key === "total_wait" ? "abandoned_total_wait" : null;
-      const useAbandonment = fallbackKey && count(queueDaily[key]) == null &&
-        count(queueDaily[fallbackKey]) != null;
       const value = live && knownQueue ? count(isCdr ? (scoped ? null : cdrTotals[key])
-        : isDailyQueue ? queueDaily[useAbandonment ? fallbackKey : key] : live.indicators?.[key] == null ? null
+        : isHandle && !scoped ? cdrTotals[key]
+        : isDailyQueue ? queueDaily[key] : live.indicators?.[key] == null ? null
           : scoped ? computed[key] : live.indicators[key]) : null;
       metric.textContent = value == null ? "—" : isDuration ? fmtDuration(value) : number.format(value);
       const card = metric.closest("article");
       if (card) {
-        card.hidden = !primary && value == null;
-        if (fallbackKey) {
-          const heading = card.querySelector("h3");
-          if (heading) heading.textContent = key === "average_wait"
-            ? (useAbandonment ? "Espera média (abandonos)" : "Espera média")
-            : (useAbandonment ? "Espera total (abandonos)" : "Tempo total de espera");
+        card.hidden = false;
+        const note = card.querySelector("small");
+        if (note) {
+          const source = isCdr || (isHandle && !scoped) ? "CDR de entrada" : "Filas";
+          note.textContent = value != null ? (primary ? "" : source)
+            : !live || !knownQueue ? "Sem coleta válida"
+            : key === "average_wait" && queueDaily.queue_wait_count === 0 ? "Sem registros de fila"
+            : key === "average_handle" && !scoped && cdrTotals.answered_today === 0 ? "Sem atendimentos"
+            : isCdr && scoped ? "CDR geral, sem filtro por fila" : "Sem dado confirmado";
         }
       }
     }
@@ -236,6 +237,9 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
     bars.hidden = !show;
     byId("pabx-wait-chart").hidden = !show;
     byId("pabx-queue-metric-note").textContent = valid ? reportMessage : "Coleta indisponível.";
+    const chartHeading = byId("pabx-wait-chart").querySelector("h3");
+    if (chartHeading) chartHeading.textContent = queueDaily.wait_source === "all"
+      ? "Espera média por hora · eventos de fila" : "Espera média por hora · filas";
     if (!show) { bars.replaceChildren(); return; }
     const max = Math.max(1, ...values.filter(v => count(v) != null));
     bars.replaceChildren(...values.map((value, hour) => {
@@ -327,7 +331,12 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       const inbound = records.filter(row => row.direction.trim().toLocaleLowerCase("pt-BR") === "entrada");
       const unclassified = records.filter(row => !["entrada", "saida", "saída"].includes(row.direction.trim().toLocaleLowerCase("pt-BR"))).length;
       const answered = inbound.filter(row => row.status.trim().toLocaleLowerCase("pt-BR") === "atendida");
-      cdrTotals = {received_today: inbound.length, answered_today: answered.length};
+      const times = answered.map(row => row.answer_seconds);
+      const total = times.every(n => Number.isSafeInteger(n) && n >= 0)
+        ? times.reduce((sum, n) => sum + n, 0) : null;
+      cdrTotals = {received_today: inbound.length, answered_today: answered.length,
+        total_handle: Number.isSafeInteger(total) ? total : null,
+        average_handle: Number.isSafeInteger(total) && times.length ? Math.round(total / times.length) : null};
       render();
       overview.querySelector('[data-day-metric="received"]').textContent = number.format(inbound.length);
       overview.querySelector('[data-day-metric="answered"]').textContent = number.format(answered.length);

@@ -102,12 +102,12 @@ test("site retains all 40 extensions, 9 full queue names", () => {
   assert.equal(byId("pabx-overview-queues").children[0].children[0].textContent,"Fila 1 (0800 123 4567)");
 });
 
-test("hide unsupported reports but show a valid zero",()=>{
+test("keep nine cards visible with unavailable values and valid zero",()=>{
   const {metrics}=renderHarness(true);
   const get=key=>metrics.find(el=>el.dataset.overviewMetric===key);
   assert.equal(get("extensions_in_call").textContent,"0");
   assert.equal(get("extensions_in_call").parent.hidden,false);
   assert.equal(get("available").textContent,"11");
   for(const key of ["received_today","answered_today","abandoned","average_wait","total_wait","average_handle","total_handle"])
-    assert.equal(get(key).parent.hidden,true);
+    {assert.equal(get(key).parent.hidden,false);assert.equal(get(key).textContent,"—");}
 });

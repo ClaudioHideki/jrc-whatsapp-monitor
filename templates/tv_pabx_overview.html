@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if not editing %}<meta http-equiv="refresh" content="15">{% endif %}
   <title>JRC | Monitoramento de telefonia</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261201-6') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261201-6') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261201-7') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261201-7') }}">
 </head>
-<body class="tv tv-overview tv-theme-{{ theme }}" data-tv-overview-version="20261201-6">
+<body class="tv tv-overview tv-theme-{{ theme }}" data-tv-overview-version="20261201-7">
 <header class="tvo-header">
   <div class="tvo-brand"><img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" alt="JRC"><h1>JRC | Monitoramento de telefonia</h1></div>
-  <div class="tvo-header-actions"><span>Última coleta válida <strong>{{ local_time }}</strong><small>TV / CDR 20261201-6 · Compatível</small></span>
+  <div class="tvo-header-actions"><span>Última coleta válida <strong>{{ local_time }}</strong><small>TV / CDR 20261201-7 · Compatível</small></span>
     <a href="{{ url_for('pabx.page') }}">Painel completo</a>
     <a href="{{ overview_url(tema='claro' if theme == 'dark' else 'escuro') }}">{{ 'Claro' if theme == 'dark' else 'Escuro' }}</a>
   </div>
@@ -45,7 +45,7 @@
   {% if overview.invalid %}<p class="tvo-warning">Uma fila selecionada não está disponível. Limpe ou ajuste o filtro.</p>{% endif %}
   <section class="tvo-metrics" aria-label="Indicadores">
     {% for metric in overview.metrics %}
-      <div class="tvo-metric tvo-tone-{{ metric.tone }}" data-overview-metric="{{ metric.key }}" title="{{ metric.source }}"><span>{{ metric.title }}</span><strong>{{ metric.value }}</strong></div>
+      <div class="tvo-metric tvo-tone-{{ metric.tone }}" data-overview-metric="{{ metric.key }}" title="{{ metric.source }}"><span>{{ metric.title }}</span><strong>{{ metric.value }}</strong>{% if metric.source %}<small class="tvo-metric-source">{{ metric.source }}</small>{% endif %}</div>
     {% endfor %}
   </section>
   <div class="tvo-columns">
@@ -85,7 +85,7 @@
     <p class="tvo-note">Registros CDR de entrada · Dia de Brasília · Recebidas: {{ overview.received }} · Atendidas: {{ overview.answered }}{% if overview.missing_hour %} · {{ overview.missing_hour }} sem hora válida{% endif %}</p>
     {% elif overview.selected %}<p class="tvo-note">O CDR disponível é geral; não há total por fila confirmado.</p>
     {% else %}<p class="tvo-note">Aguardando o resumo CDR de hoje.</p>{% endif %}
-    {% for chart, title in [(overview.received_chart,'Registros recebidos por horário'),(overview.wait_chart,'Espera média por hora · filas')] %}
+    {% for chart, title in [(overview.received_chart,'Registros recebidos por horário'),(overview.wait_chart,overview.wait_chart_title)] %}
       {% if chart %}<h3>{{ title }}</h3><table class="tvo-chart" aria-label="{{ title }}"><tbody><tr>{% for bar in chart %}<td title="{{ bar.hour }}: {{ bar.value or 'indisponível' }}"><span class="tvo-bar-number">{{ bar.value or '—' }}</span><div class="tvo-track"><span style="height:{{ bar.height }}%"></span></div><small>{{ bar.hour }}</small></td>{% endfor %}</tr></tbody></table>{% endif %}
     {% endfor %}
   </section>

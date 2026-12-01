@@ -288,3 +288,8 @@ monitor. Os vínculos de equipe do CRM não fazem parte desse snapshot.
 ### Modo TV compatível (20261201-5)
 
 `/tv/pabx?visao=geral` entrega a visão geral completa pelo servidor, com atualização a cada 15 segundos, filtros por múltiplas filas e ramais, tema claro/escuro e indicadores confirmados. Não depende de JavaScript moderno. O relatório diário é consultado em tarefa limitada por monitor, sem bloquear a página ou substituir o cache das gravações. `/tv/pabx?visao=geral&modo=moderno` preserva o painel interativo anterior; navegadores incompatíveis retornam à visão geral compatível, não à grade de ramais. A tela legada de ramais permanece em `/tv/pabx?visao=ramais`.
+
+
+### Indicadores de telefonia (20261201-7)
+
+Na visão geral, os nove cartões permanecem visíveis, com origem identificada e — para valores não confirmados. TMA/TTA gerais usam registros CDR de entrada atendidos (não chamadas únicas); em 30/11 e 01/12 a soma de tempo_atendimento foi confirmada pelo total_segundos do CDR filtrado. Filtros por fila usam o relatório de filas para atendimento. TME/TTE de fila podem usar `all` paginado somente quando escopo, período, eventos finais, unicidade e contagem do `vc` forem consistentes. Relatórios detalhado, volume e abandonos vazios permitem TTE zero, mas não uma média zero. Se o detalhado não reconciliar, são consultados ted/teh, sem substituir a espera geral por espera apenas dos abandonos. O gráfico derivado de eventos usa o horário informado em tempo. A divergência observada de sete registros de volume versus seis detalhados em 30/11 não foi considerada um total homologado.

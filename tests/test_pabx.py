@@ -476,7 +476,7 @@ class RouteTests(unittest.TestCase):
             result = self.client.get(path)
             self.assertEqual(result.status_code, 200)
             self.assertEqual(result.headers["Cache-Control"], "no-store")
-            self.assertIn(b'data-tv-overview-version="20261201-6"', result.data)
+            self.assertIn(b'data-tv-overview-version="20261201-7"', result.data)
             self.assertIn(b'http-equiv="refresh" content="15"', result.data)
             self.assertNotIn(b"<script", result.data)
             self.assertIn(b"Equipe ao vivo", result.data)
@@ -487,14 +487,16 @@ class RouteTests(unittest.TestCase):
             self.assertIn(b'Ana Teste', result.data)
             self.assertIn(b'Bruno Teste', result.data)
             self.assertIn(b'data-overview-metric="received_today"', result.data)
-            self.assertNotIn(b'data-overview-metric="abandoned"', result.data)
+            self.assertIn(b'data-overview-metric="abandoned"', result.data)
+            self.assertEqual(result.data.count(b'data-overview-metric='), 9)
             self.assertIn(b'Registros recebidos por', result.data)
             self.assertNotIn(PROFILE.password.encode(), result.data)
             self.assertNotIn(b'private.wav', result.data)
             scoped = self.client.get(path + "&fila=demo-fila&status=available")
             self.assertIn(b'data-overview-ramal="102"', scoped.data)
             self.assertNotIn(b'data-overview-ramal="101"', scoped.data)
-            self.assertNotIn(b'data-overview-metric="received_today"', scoped.data)
+            self.assertIn(b'data-overview-metric="received_today"', scoped.data)
+            self.assertIn(b'CDR geral, sem filtro por fila', scoped.data)
             self.assertIn(b'name="fila" value="demo-fila"', scoped.data)
             self.assertEqual(reports.call_args.args[1], ("demo-fila",))
             reports.reset_mock()
@@ -508,7 +510,8 @@ class RouteTests(unittest.TestCase):
             with patch.object(monitor, "snapshot", return_value=dict(monitor.snapshot(), stale=True)):
                 stale = self.client.get(path)
                 self.assertNotIn(b'data-overview-ramal=', stale.data)
-                self.assertNotIn(b'data-overview-metric="received_today"', stale.data)
+                self.assertIn(b'data-overview-metric="received_today"', stale.data)
+                self.assertIn(b'Sem coleta', stale.data)
                 self.assertIn(b'tvo-warning', stale.data)
             reports.assert_not_called()
 
@@ -664,7 +667,7 @@ class RouteTests(unittest.TestCase):
             )
 
     def test_recording_filter_and_csv_do_not_request_audio(self):
-        self.provider.cdr = [{**CDR[0], "tempo_total": "00:04:32"}, *CDR[1:]]
+        self.provider.cdr = [{**CDR[0], "tempo_total": "00:04:32", "tempo_atendimento": 45}, *CDR[1:]]
         self.service.save(PROFILE, 0)
         self.sign_in()
         dates_and_status = {**DATES, "status": "atendida"}
@@ -691,6 +694,7 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(record["Pessoa"], history.json["records"][0]["person"])
             self.assertEqual(record["Ramal"], history.json["records"][0]["extension"])
             self.assertEqual(record["Duração total (HH:MM:SS)"], "00:04:32")
+            self.assertEqual(history.json["records"][0]["answer_seconds"], 45)
             invalid = self.client.post("/api/pabx/cdr", json={**filtered, "recording_only": "true"})
             self.assertEqual(invalid.status_code, 400)
             media.assert_not_called()

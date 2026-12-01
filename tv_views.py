@@ -119,21 +119,32 @@ def tv_overview_context(data, selected, search, state, report, live):
             value = indicators.get(key)
             if value is not None and scoped:
                 value = counts["in_call" if key == "extensions_in_call" else "available"]
+        elif not scoped and key in ("average_handle", "total_handle"):
+            value = report.get("cdr_" + key)
         else:
             value = None if scoped and key in ("received_today", "answered_today") else report.get(key)
-        if value is None and key in ("average_wait", "total_wait"):
-            fallback = "abandoned_average_wait" if key == "average_wait" else "abandoned_total_wait"
-            value = report.get(fallback)
-            if value is not None:
-                title = "Espera média (abandonos)" if key == "average_wait" else "Espera total (abandonos)"
         value = tv_metric_value(value, duration)
-        if primary or value is not None:
-            source = "" if primary else ("CDR de entrada" if key in ("received_today", "answered_today") else "Relatório de filas")
-            metrics.append({"key": key, "title": title, "tone": tone, "value": value or "—", "source": source})
+        source = "" if primary else (
+            "CDR de entrada" if key in ("received_today", "answered_today")
+            or (not scoped and key in ("average_handle", "total_handle")) else "Filas")
+        if value is None:
+            if not live or invalid:
+                source = "Sem coleta válida"
+            elif key == "average_wait" and report.get("queue_wait_count") == 0:
+                source = "Sem registros de fila"
+            elif key == "average_handle" and not scoped and report.get("answered_today") == 0:
+                source = "Sem atendimentos"
+            elif scoped and key in ("received_today", "answered_today"):
+                source = "CDR geral, sem filtro por fila"
+            else:
+                source = "Sem dado confirmado"
+        metrics.append({"key": key, "title": title, "tone": tone, "value": value if value is not None else "—", "source": source})
     return {"live": live, "invalid": invalid, "selected": selected, "search": search, "state": state,
             "counts": counts, "roster": roster, "queues": queues, "queue_cards": queue_cards,
             "metrics": metrics, "received": None if scoped else tv_metric_value(report.get("received_today")),
             "answered": None if scoped else tv_metric_value(report.get("answered_today")),
             "received_chart": [] if scoped else tv_chart(report.get("received_hours")),
             "wait_chart": tv_chart(report.get("hourly_wait"), True),
+            "wait_chart_title": "Espera média por hora · eventos de fila" if report.get("wait_source") == "all"
+                               else "Espera média por hora · filas",
             "missing_hour": report.get("missing_hour", 0)}

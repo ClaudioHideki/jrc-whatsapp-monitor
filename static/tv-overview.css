@@ -79,3 +79,9 @@
 @media(min-width:1500px) { .tvo-roster {font-size:14px}.tvo-queue li{font-size:13px}.tvo-queue-heading h3{font-size:14px}.tvo-badge{font-size:12px}.tvo-metric>span{font-size:13px}.tvo-metric strong{font-size:24px} }
 @media(max-height:800px) { .tvo-roster td,.tvo-roster th{padding:2px 4px}.tvo-queue{padding:2px 5px}.tvo-track{height:60px} }
 @media(max-width:760px) { .tvo-columns,.tvo-columns>.tvo-panel{display:block;width:100%;margin-bottom:6px}.tvo-header{display:block}.tvo-header-actions{margin-top:5px}.tvo-metrics{display:block}.tvo-metric{display:inline-block;width:31%;margin:2px}.tvo-filter-company,.tvo-filter-queues{width:45%} }
+
+/* Keep source labels legible in the fixed nine-card TV strip. */
+.tvo-metric-source {display:block;font-size:9px;line-height:1.15;color:#53697b;word-wrap:break-word;}
+.tv-theme-dark .tvo-metric-source {color:#bccadd;}
+.tvo-metric strong {font-size:18px;}
+@media(min-width:1500px) {.tvo-metric strong {font-size:23px}.tvo-metric-source {font-size:11px}}

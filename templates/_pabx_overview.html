@@ -28,10 +28,10 @@
       ('average_handle', 'Tempo médio de atendimento', 'blue', '◴'),
       ('total_handle', 'Tempo total de atendimento', 'blue', '◴')
     ] %}
-    <article data-tone="{{ tone }}" class="pabx-overview-metric"{% if key not in ['extensions_in_call', 'available'] %} hidden{% endif %}>
+    <article data-tone="{{ tone }}" class="pabx-overview-metric">
       <span class="pabx-overview-icon" aria-hidden="true">{{ symbol }}</span>
       <div><h3>{{ title }}</h3><strong data-overview-metric="{{ key }}">—</strong>
-      {% if key in ['received_today', 'answered_today'] %}<small>CDR de entrada · geral</small>{% elif key not in ['extensions_in_call', 'available'] %}<small>Relatório de filas · hoje</small>{% endif %}</div>
+      {% if key not in ['extensions_in_call', 'available'] %}<small>Sem dado confirmado</small>{% endif %}</div>
     </article>
     {% endfor %}
   </div>
