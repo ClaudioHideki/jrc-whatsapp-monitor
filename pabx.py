@@ -215,7 +215,7 @@ class PABXClient:
                 method == "POST" and resource == "relatorio-fila/search" and payload is None
                 and isinstance(params, dict) and {"r_tp", "di", "df"} <= set(params)
                 and set(params) <= {"r_tp", "di", "df", "fila"}
-                and params.get("r_tp") in ("vc", "vcab", "ted", "teh")
+                and params.get("r_tp") in ("vc", "vcab", "ted", "teh", "tf")
                 and isinstance(params.get("di"), str) and params["di"] == params["df"]
                 and len(params["di"]) == 10
                 and ("fila" not in params or isinstance(params["fila"], str) and 0 < len(params["fila"]) <= 150)

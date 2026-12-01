@@ -83,24 +83,87 @@ def report_rows(client, kind, scope, day, single, deadline):
         params['fila'] = scope[0]['code']
     response = client.query('POST', 'relatorio-fila/search', params=params, deadline=deadline)
     if response.get('tipo') != kind or not echoed_scope(response.get('filas'), scope, client.config.account):
-        return []
+        return None
     rows = response.get('dados')
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
-        return []
-    # Do not infer aggregation when the response describes multiple queues or periods.
+        return None
     result = []
+    local_day = datetime.strptime(day, "%Y-%m-%d").strftime("%d-%m-%Y")
     for row in rows:
         normal = {str(k).casefold(): v for k, v in row.items()}
         if len(normal) != len(row):
-            return []
+            return None
         if normal.get('accountcode') is not None and str(normal['accountcode']).strip() != client.config.account:
-            return []
+            return None
         if normal.get('fila') is not None and (not single or str(normal['fila']) != scope[0]['code']):
-            return []
-        if normal.get('data') is not None and str(normal['data']) != day:
-            return []
+            return None
+        if any(normal.get(field) is not None and str(normal[field]) not in (day, local_day)
+               for field in ('data', 'dia')):
+            return None
         result.append(normal)
     return result
+
+
+def volume_abandoned(rows, day):
+    """The real vc response groups the account's rows by day and hourly bucket."""
+    if rows is None or not rows:
+        return None
+    local_day = datetime.strptime(day, "%Y-%m-%d").strftime("%d-%m-%Y")
+    hours = set()
+    values = []
+    for row in rows:
+        hour = row.get('tempo')
+        if len(rows) > 1 or hour is not None:
+            if row.get('dia') not in (day, local_day) or not isinstance(hour, str):
+                return None
+            if not re.fullmatch(r'(?:[01]\\d|2[0-3]):00', hour) or hour in hours:
+                return None
+            hours.add(hour)
+        value = nonnegative_int(row.get('abandonadas'))
+        total = nonnegative_int(row.get('total'))
+        answered = nonnegative_int(row.get('atendidas'))
+        if value is None or (total is not None and value > total):
+            return None
+        if total is not None and answered is not None and value + answered > total:
+            return None
+        values.append(value)
+    return sum(values)
+
+
+def abandoned_by_queue(rows, scope):
+    """vcab returns quantidade per queue, not abandonadas per hour."""
+    if rows is None or not rows:
+        return None
+    seen = set()
+    values = []
+    for row in rows:
+        name = row.get('queuename')
+        matches = [q['code'] for q in scope if isinstance(name, str)
+                   and name in (q['code'], q.get('name'))]
+        if len(matches) != 1 or matches[0] in seen:
+            return None
+        count = nonnegative_int(row.get('quantidade'))
+        if count is None:
+            return None
+        seen.add(matches[0])
+        values.append(count)
+    return sum(values)
+
+
+def confirmed_abandoned(volume, abandoned, scope, day):
+    vc = volume_abandoned(volume, day)
+    vcab = abandoned_by_queue(abandoned, scope)
+    if vc is not None and vcab is not None and vc != vcab:
+        return None
+    if vc is not None:
+        return vc
+    if vcab is not None:
+        return vcab
+    # Empty confirmed reports mean no records returned by the queue report;
+    # they do not assert that no calls occurred outside the reported scope.
+    if volume == [] and abandoned == []:
+        return 0
+    return None
 
 
 def daily_metrics(client, queues, selected=()):
@@ -112,16 +175,18 @@ def daily_metrics(client, queues, selected=()):
     day = datetime.now(timezone(timedelta(hours=-3))).date().isoformat()
     single = len(scope) == 1
     deadline = time.monotonic() + 45
+    reports = {}
     for kind in ('vc', 'vcab', 'ted', 'teh'):
-        if kind == 'vcab' and empty['abandoned'] is not None:
-            continue
         try:
             rows = report_rows(client, kind, scope, day, single, deadline)
         except PABXError:
             continue
-        if kind in ('vc', 'vcab') and len(rows) == 1:
-            empty['abandoned'] = nonnegative_int(rows[0].get('abandonadas'))
-        elif kind == 'ted' and len(rows) == 1:
+        if kind in ('vc', 'vcab'):
+            reports[kind] = rows
+            continue
+        if rows is None:
+            continue
+        if kind == 'ted' and len(rows) == 1:
             for key, field in (('average_wait', 'tme'), ('total_wait', 'tte'),
                                ('average_handle', 'tma'), ('total_handle', 'tta')):
                 empty[key] = duration_seconds(rows[0].get(field))
@@ -136,4 +201,5 @@ def daily_metrics(client, queues, selected=()):
                     break
                 hours[hour] = duration_seconds(row.get('tme'))
             empty['hourly_wait'] = [hours.get(h) for h in range(24)]
+    empty['abandoned'] = confirmed_abandoned(reports.get('vc'), reports.get('vcab'), scope, day)
     return empty

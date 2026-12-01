@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from pabx_queue_metrics import waiting_metrics, daily_metrics, duration_seconds, echoed_scope
+from pabx_queue_metrics import waiting_metrics, daily_metrics, duration_seconds, echoed_scope, confirmed_abandoned, report_rows
 
 QUEUES = [{'code':'suporte', 'provider_id': 1}, {'code':'vendas', 'provider_id': 2}]
 
@@ -41,3 +41,32 @@ class QueueMetricsTests(unittest.TestCase):
         self.assertFalse(echoed_scope([{'name':'suporte','id':1,'accountcode':'9'}],QUEUES[:1],'8'))
     def test_no_ids_no_query(self):
         c=Client(); self.assertIsNone(waiting_metrics(c,[{'code':'x'}])['waiting']); self.assertEqual(c.calls,[])
+
+    def test_real_hourly_volume_and_queue_abandonment(self):
+        rows = [
+            {'dia':'30-11-2026','tempo':'09:00','total':1,'abandonadas':'1','atendidas':'0'},
+            {'dia':'30-11-2026','tempo':'11:00','total':1,'abandonadas':'1','atendidas':'0'},
+            {'dia':'30-11-2026','tempo':'15:00','total':4,'abandonadas':'0','atendidas':'3'},
+            {'dia':'30-11-2026','tempo':'16:00','total':1,'abandonadas':'0','atendidas':'1'},
+        ]
+        abandoned = [{'queuename':'suporte','quantidade':2,'tte':'00:01:39','tme':'00:00:50'}]
+        day = '2026-11-30'
+        self.assertEqual(confirmed_abandoned(rows, abandoned, QUEUES, day), 2)
+        self.assertEqual(confirmed_abandoned(None, abandoned, QUEUES, day), 2)
+        self.assertEqual(confirmed_abandoned([], [], QUEUES, day), 0)
+        self.assertIsNone(confirmed_abandoned(None, [], QUEUES, day))
+        self.assertIsNone(confirmed_abandoned([], None, QUEUES, day))
+        self.assertIsNone(confirmed_abandoned(rows + rows, None, QUEUES, day))
+        self.assertIsNone(confirmed_abandoned(rows, None, QUEUES, '2026-12-01'))
+        self.assertIsNone(confirmed_abandoned(rows, [{'queuename':'suporte','quantidade':3}], QUEUES, day))
+        self.assertIsNone(confirmed_abandoned(None, [{'queuename':'foreign','quantidade':3}], QUEUES, day))
+
+    def test_report_distinguishes_empty_from_unconfirmed_scope(self):
+        class EmptyClient(Client):
+            def query(self, method, path, **kwargs):
+                kind = kwargs['params']['r_tp']
+                return {'tipo':kind,'filas':['foreign'] if self.invalid else ['suporte','vendas'],'dados':[]}
+        self.assertEqual(report_rows(EmptyClient(), 'vc', QUEUES, '2026-12-01', False, None), [])
+        self.assertIsNone(report_rows(EmptyClient(True), 'vc', QUEUES, '2026-12-01', False, None))
+        self.assertEqual(daily_metrics(EmptyClient(), QUEUES)['abandoned'], 0)
+        self.assertIsNone(daily_metrics(EmptyClient(True), QUEUES)['abandoned'])
