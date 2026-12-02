@@ -468,8 +468,8 @@ class RouteTests(unittest.TestCase):
         self.sign_in()
         monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
         monitor._collect()
-        report = {"received_today": 5, "answered_today": 5,
-                  "received_hours": [0] * 24, "abandoned": None, "average_wait": None}
+        report = {"received_today": 5, "answered_today": 5, "received_hours": [0] * 24,
+                  "hourly_wait": [0] * 24, "abandoned": None, "average_wait": None}
         with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)), patch.object(
             monitor, "tv_overview_report", return_value=report
         ) as reports:
@@ -490,6 +490,9 @@ class RouteTests(unittest.TestCase):
             self.assertIn(b'data-overview-metric="abandoned"', result.data)
             self.assertEqual(result.data.count(b'data-overview-metric='), 9)
             self.assertIn(b'Registros recebidos por', result.data)
+            self.assertEqual(result.data.count(b'class="tvo-chart-line"'), 1)
+            self.assertIn(b'd="M20,88 L60,88', result.data)
+            self.assertNotIn("Espera média por hora".encode(), result.data)
             self.assertNotIn(PROFILE.password.encode(), result.data)
             self.assertNotIn(b'private.wav', result.data)
             scoped = self.client.get(path + "&fila=demo-fila&status=available")
@@ -497,6 +500,7 @@ class RouteTests(unittest.TestCase):
             self.assertNotIn(b'data-overview-ramal="101"', scoped.data)
             self.assertIn(b'data-overview-metric="received_today"', scoped.data)
             self.assertIn(b'CDR geral, sem filtro por fila', scoped.data)
+            self.assertNotIn(b'class="tvo-chart-line"', scoped.data)
             self.assertIn(b'name="fila" value="demo-fila"', scoped.data)
             self.assertEqual(reports.call_args.args[1], ("demo-fila",))
             reports.reset_mock()

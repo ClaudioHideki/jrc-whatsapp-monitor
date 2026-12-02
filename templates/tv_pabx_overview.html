@@ -6,7 +6,7 @@
   {% if not editing %}<meta http-equiv="refresh" content="15">{% endif %}
   <title>JRC | Monitoramento de telefonia</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261201-7') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261202-cores') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261202-linha') }}">
 </head>
 <body class="tv tv-overview tv-theme-{{ theme }}" data-tv-overview-version="20261201-7">
 <header class="tvo-header">
@@ -85,9 +85,24 @@
     <p class="tvo-note">Registros CDR de entrada · Dia de Brasília · Recebidas: {{ overview.received }} · Atendidas: {{ overview.answered }}{% if overview.missing_hour %} · {{ overview.missing_hour }} sem hora válida{% endif %}</p>
     {% elif overview.selected %}<p class="tvo-note">O CDR disponível é geral; não há total por fila confirmado.</p>
     {% else %}<p class="tvo-note">Aguardando o resumo CDR de hoje.</p>{% endif %}
-    {% for chart, title, tone in [(overview.received_chart, 'Registros recebidos por horário', 'blue'), (overview.wait_chart, overview.wait_chart_title, 'warn')] %}
-      {% if chart %}<h3>{{ title }}</h3><table class="tvo-chart tvo-tone-{{ tone }}" aria-label="{{ title }}"><tbody><tr>{% for bar in chart %}<td title="{{ bar.hour }}: {{ bar.value or 'indisponível' }}"><span class="tvo-bar-number">{{ bar.value or '—' }}</span><div class="tvo-track"><span style="height:{{ bar.height }}%"></span></div><small>{{ bar.hour }}</small></td>{% endfor %}</tr></tbody></table>{% endif %}
-    {% endfor %}
+    {% if overview.received_chart %}
+    <h3 id="tvo-received-heading">Registros recebidos por horário</h3>
+    <div class="tvo-chart-scroll" role="region" aria-labelledby="tvo-received-heading" tabindex="0">
+      <div class="tvo-chart">
+        <svg viewBox="0 0 960 96" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <path class="tvo-chart-grid" d="M0,16 H960 M0,52 H960 M0,88 H960" fill="none" />
+          <path class="tvo-chart-line" d="{{ overview.received_chart.path }}" fill="none" />
+          {% for point in overview.received_chart.points if point.y is not none %}
+          <circle class="tvo-chart-point" cx="{{ point.x }}" cy="{{ point.y }}" r="2.4" />
+          {% endfor %}
+        </svg>
+        <table aria-labelledby="tvo-received-heading">
+          <thead><tr>{% for point in overview.received_chart.points %}<th scope="col">{{ point.hour }}</th>{% endfor %}</tr></thead>
+          <tbody><tr>{% for point in overview.received_chart.points %}<td>{{ point.value if point.value is not none else '—' }}</td>{% endfor %}</tr></tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
   </section>
 </main>
 </body>

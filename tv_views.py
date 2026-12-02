@@ -58,16 +58,26 @@ def tv_metric_value(value, duration=False):
     return str(value)
 
 
-def tv_chart(values, duration=False):
+def tv_chart(values):
     if not isinstance(values, list) or len(values) != 24:
-        return []
+        return None
     valid = [v for v in values if type(v) is int and v >= 0]
     if not valid:
-        return []
+        return None
     maximum = max(1, *valid)
-    return [{"hour": f"{i:02d}h", "value": tv_metric_value(v, duration),
-             "height": int(100 * v / maximum) if type(v) is int and v >= 0 else 0}
-            for i, v in enumerate(values)]
+    points = []
+    path = []
+    previous_y = None
+    for hour, count in enumerate(values):
+        value = tv_metric_value(count)
+        x = 20 + 40 * hour
+        y = 88 - round(72 * count / maximum) if value is not None else None
+        points.append({"hour": f"{hour:02d}h", "value": value, "x": x, "y": y})
+        if y is not None:
+            command = "M" if previous_y is None else "L"
+            path.append(f"{command}{x},{y}")
+        previous_y = y
+    return {"points": points, "path": " ".join(path)}
 
 
 def tv_overview_context(data, selected, search, state, report, live):
@@ -110,9 +120,9 @@ def tv_overview_context(data, selected, search, state, report, live):
         ("answered_today", "Atendidas hoje", "good", False),
         ("abandoned", "Abandonadas hoje", "error", False),
         ("average_wait", "Espera média", "warn", True),
-        ("total_wait", "Tempo total de espera", "warn", True),
-        ("average_handle", "Tempo médio de atendimento", "violet", True),
-        ("total_handle", "Tempo total de atendimento", "violet", True),
+        ("total_wait", "TTE", "warn", True),
+        ("average_handle", "TMA", "violet", True),
+        ("total_handle", "TTA", "violet", True),
     ]:
         primary = key in ("extensions_in_call", "available")
         if primary:
@@ -138,13 +148,12 @@ def tv_overview_context(data, selected, search, state, report, live):
                 source = "CDR geral, sem filtro por fila"
             else:
                 source = "Sem dado confirmado"
+        if key in ("average_handle", "total_handle") and source == "CDR de entrada":
+            source = ""
         metrics.append({"key": key, "title": title, "tone": tone, "value": value if value is not None else "—", "source": source})
     return {"live": live, "invalid": invalid, "selected": selected, "search": search, "state": state,
             "counts": counts, "roster": roster, "queues": queues, "queue_cards": queue_cards,
             "metrics": metrics, "received": None if scoped else tv_metric_value(report.get("received_today")),
             "answered": None if scoped else tv_metric_value(report.get("answered_today")),
-            "received_chart": [] if scoped else tv_chart(report.get("received_hours")),
-            "wait_chart": tv_chart(report.get("hourly_wait"), True),
-            "wait_chart_title": "Espera média por hora · eventos de fila" if report.get("wait_source") == "all"
-                               else "Espera média por hora · filas",
+            "received_chart": None if scoped else tv_chart(report.get("received_hours")),
             "missing_hour": report.get("missing_hour", 0)}

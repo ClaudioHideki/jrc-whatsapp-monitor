@@ -13,8 +13,14 @@ class TVOverviewTests(unittest.TestCase):
         self.assertEqual(summary["received_hours"][8], 1)
         self.assertEqual(summary["missing_hour"], 1)
         self.assertEqual(summarize_tv_cdr([])["received_today"], 0)
-        self.assertEqual(tv_chart([0]*24)[0]["value"], "0")
-        self.assertEqual(tv_chart([None]*24), [])
+        self.assertEqual(tv_chart([0] * 24)["points"][0]["value"], "0")
+        self.assertIsNone(tv_chart([None] * 24))
+
+    def test_received_chart_preserves_zero_and_breaks_at_missing_hours(self):
+        chart = tv_chart([0, 3, None, 1] + [None] * 20)
+        self.assertEqual(chart["path"], "M20,88 L60,16 M140,64")
+        self.assertIsNone(chart["points"][2]["value"])
+        self.assertEqual(chart["points"][-1]["hour"], "23h")
 
     def test_all_roster_and_queues_render_without_rotation(self):
         queues = [{"code":str(i),"name":"Fila "+str(i),"members":[],"monitored":True} for i in range(9)]
@@ -49,7 +55,9 @@ class TVOverviewTests(unittest.TestCase):
         self.assertEqual(metrics["total_wait"]["value"], "00:00:00")
         self.assertEqual(metrics["total_handle"]["value"], "00:00:45")
         self.assertEqual(metrics["average_handle"]["value"], "00:00:06")
-        self.assertEqual(metrics["total_handle"]["source"], "CDR de entrada")
+        self.assertEqual([metrics[key]["title"] for key in ("total_wait", "average_handle", "total_handle")], ["TTE", "TMA", "TTA"])
+        self.assertEqual(metrics["average_handle"]["source"], "")
+        self.assertEqual(metrics["total_handle"]["source"], "")
         failed = {m["key"]:m for m in tv_overview_context(data, (), "", "all", report, False)["metrics"]}
         self.assertTrue(all(m["value"]=="—" for m in failed.values()))
         general = dict(report, average_wait=10, total_wait=20)
