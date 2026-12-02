@@ -2,6 +2,7 @@ import base64
 import csv
 import io
 import json
+import re
 import sqlite3
 import tempfile
 import threading
@@ -10,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
 from datetime import date
+from html import unescape
 from pathlib import Path
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
@@ -518,6 +520,37 @@ class RouteTests(unittest.TestCase):
                 self.assertIn(b'Sem coleta', stale.data)
                 self.assertIn(b'tvo-warning', stale.data)
             reports.assert_not_called()
+
+    def test_tv_queue_member_visibility_survives_filters_and_refresh(self):
+        self.sign_in()
+        monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
+        monitor._collect()
+        toggle_link = r'id="tvo-toggle-queue-members" href="([^"]+)"'
+        url = "/tv/pabx?visao=geral&fila=demo-fila&busca=Bruno&status=available&tema=escuro"
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)), patch.object(
+            monitor, "tv_overview_report", return_value={}
+        ):
+            expanded = self.client.get(url).get_data(as_text=True)
+            self.assertIn("Ocultar membros", expanded)
+            self.assertIn('class="tvo-queue-members"', expanded)
+            hidden_url = unescape(re.search(toggle_link, expanded)[1])
+            for param in ("fila=demo-fila", "busca=Bruno", "status=available", "tema=escuro", "ocultar_membros=1"):
+                self.assertIn(param, hidden_url)
+
+            for _ in range(2):
+                hidden = self.client.get(hidden_url).get_data(as_text=True)
+                self.assertIn("Mostrar membros", hidden)
+                self.assertNotIn('class="tvo-queue-members"', hidden)
+                self.assertIn('name="ocultar_membros" value="1"', hidden)
+                self.assertIn('http-equiv="refresh" content="15"', hidden)
+                self.assertIn('data-overview-queue="demo-fila"', hidden)
+                self.assertIn('data-overview-ramal="102"', hidden)
+                self.assertIn("2 membros", hidden)
+
+            restored_url = unescape(re.search(toggle_link, hidden)[1])
+            restored = self.client.get(restored_url).get_data(as_text=True)
+            self.assertIn("Ocultar membros", restored)
+            self.assertIn('class="tvo-queue-members"', restored)
 
     def test_tv_renders_all_40_extensions_even_with_an_old_page_parameter(self):
         self.sign_in()

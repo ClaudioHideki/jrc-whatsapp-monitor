@@ -483,6 +483,7 @@ def register_pabx(app, login_required, login_user, login_password):
             search = request.args.get("busca", "").strip()[:150]
             state = request.args.get("status", "operational")
             editing = request.args.get("filtros") == "1"
+            hide_queue_members = request.args.get("ocultar_membros") == "1"
             theme = "dark" if request.args.get("tema") == "escuro" else "light"
             live = snapshot["state"] == "connected" and not snapshot["stale"] and snapshot["revision"] == current_revision
             known = {q["code"] for q in data.get("queues", [])}
@@ -495,13 +496,16 @@ def register_pabx(app, login_required, login_user, login_password):
             def overview_url(**changes):
                 params = {"visao": "geral", "fila": selected, "busca": search,
                           "status": context["state"], "tema": "escuro" if theme == "dark" else "claro"}
+                if hide_queue_members:
+                    params["ocultar_membros"] = 1
                 params.update(changes)
                 return url_for("pabx.tv") + "?" + urlencode(params, doseq=True)
             updated = datetime.fromisoformat(snapshot["last_success"]) if snapshot["last_success"] else None
             from datetime import timezone
             local_time = updated.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y %H:%M:%S") if updated else "—"
             return render_template("tv_pabx_overview.html", snapshot=snapshot, overview=context,
-                                   editing=editing, theme=theme, overview_url=overview_url, local_time=local_time,
+                                   editing=editing, theme=theme, hide_queue_members=hide_queue_members,
+                                   overview_url=overview_url, local_time=local_time,
                                    connection=states.get(snapshot["state"]) or ADMIN_MESSAGES.get(snapshot["state"], "Falha ao consultar o PABX."))
         if view not in ("ramais", "graficos", "filas"):
             view = "ramais"

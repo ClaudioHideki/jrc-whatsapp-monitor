@@ -29,6 +29,7 @@
     <input type="hidden" name="visao" value="geral">
     <input type="hidden" name="status" value="{{ overview.state }}">
     <input type="hidden" name="tema" value="{{ 'escuro' if theme == 'dark' else 'claro' }}">
+    {% if hide_queue_members %}<input type="hidden" name="ocultar_membros" value="1">{% endif %}
     <div class="tvo-filter-company"><label>Empresa</label><span>{{ snapshot.company or 'Empresa da integração' }}</span></div>
     <div class="tvo-filter-queues"><label>Filas</label><a href="{{ overview_url(filtros=1) }}">{{ (overview.selected|length ~ ' selecionada(s)') if overview.selected else 'Todas as filas' }} ▾</a></div>
     <div class="tvo-filter-search"><label for="tvo-search">Buscar pessoa ou ramal</label><input id="tvo-search" name="busca" maxlength="150" value="{{ overview.search }}" placeholder="Nome ou ramal"></div>
@@ -67,12 +68,22 @@
       <p class="tvo-note">{{ overview.roster|length }} de {{ overview.counts.all }} ramais exibidos.{% if overview.state == 'operational' %} Desconectados: Todos.{% endif %}</p>
     </section>
     <section class="tvo-panel tvo-queues" aria-labelledby="tvo-queue-heading">
-      <h2 id="tvo-queue-heading">Filas de atendimento</h2>
+      <div class="tvo-section-heading">
+        <h2 id="tvo-queue-heading">Filas de atendimento</h2>
+        {% if overview.queue_cards and not editing %}
+        <div class="tvo-quick">
+          <a id="tvo-toggle-queue-members" href="{{ overview_url(ocultar_membros=[] if hide_queue_members else 1) }}"
+            aria-expanded="{{ 'false' if hide_queue_members else 'true' }}">{{ 'Mostrar membros' if hide_queue_members else 'Ocultar membros' }}</a>
+        </div>
+        {% endif %}
+      </div>
       {% for queue in overview.queue_cards %}
       <article class="tvo-queue" data-overview-queue="{{ queue.code }}">
-        <div class="tvo-queue-heading"><h3 title="{{ queue.name }}">{{ queue.compact_name }}</h3><span>{{ queue.members|length }} membros{% if queue.active is not none %} · {{ queue.active }} em ligação{% endif %}</span></div>
-        <ul>{% for member in queue.members %}<li><span><span class="tvo-ramal">{{ member.extension or '—' }}</span> <span class="tvo-name">{{ member.name or 'Membro não identificado' }}</span></span><span class="tvo-badge tvo-tone-{{ member.display_state[1] }}">{{ member.display_state[0] }}</span></li>
+        <div class="tvo-queue-heading"><h3 title="{{ queue.name }}">{{ queue.compact_name }}</h3><span>{{ queue.members|length }} {{ 'membro' if queue.members|length == 1 else 'membros' }}{% if queue.active is not none %} · {{ queue.active }} em ligação{% endif %}</span></div>
+        {% if not hide_queue_members %}
+        <ul class="tvo-queue-members">{% for member in queue.members %}<li><span><span class="tvo-ramal">{{ member.extension or '—' }}</span> <span class="tvo-name">{{ member.name or 'Membro não identificado' }}</span></span><span class="tvo-badge tvo-tone-{{ member.display_state[1] }}">{{ member.display_state[0] }}</span></li>
           {% else %}<li class="tvo-note">Nenhum membro informado.</li>{% endfor %}</ul>
+        {% endif %}
         {% if not queue.monitored %}<small class="tvo-note">Sem dados no painel operacional.</small>{% endif %}
       </article>
       {% else %}<p class="tvo-note">Nenhuma fila disponível para exibição.</p>{% endfor %}
