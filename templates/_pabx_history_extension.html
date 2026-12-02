@@ -1,0 +1,8 @@
+<label>Ramal
+  <select name="extension">
+    <option value="">Todos os ramais</option>
+    {% for number, person in history_people.items() %}
+    <option value="{{ number }}"{% if selected_extension == number %} selected{% endif %}>{{ number }}{% if person.name %} · {{ person.name }}{% endif %}</option>
+    {% endfor %}
+  </select>
+</label>

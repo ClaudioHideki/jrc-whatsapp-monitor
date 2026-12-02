@@ -35,6 +35,7 @@ ERROR_STATUS = {
     "forbidden": 403,
     "scope_mismatch": 403,
     "filters": 400,
+    "history_extension": 400,
     "page_limit": 422,
     "history_busy": 409,
     "config_changed": 409,
@@ -120,6 +121,17 @@ def parse_history_filters(filters):
     ):
         raise PABXError("filters")
     return start, end, status.casefold(), direction.casefold(), recording_only
+
+
+def history_people(snapshot):
+    if snapshot.get("state") != "connected" or snapshot.get("stale"):
+        return {}
+    people = {}
+    for row in (snapshot.get("data") or {}).get("extensions", []):
+        extension = row["extension"]
+        if re.fullmatch(r"[0-9]{1,15}", extension):
+            people[extension] = {"name": "", "queues": []} if extension in people else row
+    return dict(sorted(people.items(), key=lambda item: (int(item[0]), item[0])))
 
 
 def csv_cell(value):
@@ -363,6 +375,7 @@ def register_pabx(app, login_required, login_user, login_password):
         return render_template(
             "pabx.html", cdr_enabled=bool(monitor and monitor.client.config.cdr_customer),
             http_mode=profile.url.startswith("http://"), revision=revision,
+            history_people=history_people(monitor.snapshot()) if monitor else {},
             csrf=session.setdefault("pabx_csrf", secrets.token_hex(32)),
         )
 
@@ -568,18 +581,27 @@ def register_pabx(app, login_required, login_user, login_password):
         if monitor is None:
             raise PABXError(config_error or "cdr_disabled")
         start, end, status, direction, recording_only = parse_history_filters(filters)
-        rows = monitor.history(start, end)
-        if service.current()[2] is not monitor:
-            raise PABXError("config_changed")
         search = filters.get("search", "")
         queue = filters.get("queue", "")
         order = filters.get("order", "newest")
+        extension = filters.get("extension", "")
         if any(not isinstance(v, str) or len(v) > 150 for v in (search, queue, order)) or order not in ("newest", "oldest"):
             raise PABXError("filters")
         snapshot = monitor.snapshot()
+        people = history_people(snapshot)
+        if not isinstance(extension, str) or (extension and extension not in people):
+            raise PABXError("history_extension")
         queue_options = [{"code": q["code"], "name": q["name"]} for q in (snapshot.get("data") or {}).get("queues", [])] if snapshot["state"] == "connected" and not snapshot["stale"] else []
         if queue and queue not in {q["code"] for q in queue_options}:
             raise PABXError("filters")
+        rows = monitor.history(start, end)
+        if service.current()[2] is not monitor:
+            raise PABXError("config_changed")
+        if extension:
+            person = people[extension]
+            queues = [q["code"] for q in person["queues"]]
+            rows = [dict(row, extension=extension, person=person["name"], current_queues=queues)
+                    for row in rows if extension in row.get("_extensions", ())]
         term = search.strip().casefold()
         selected = [
             row for row in rows
@@ -593,8 +615,9 @@ def register_pabx(app, login_required, login_user, login_password):
         if "order" in filters:
             selected.sort(key=lambda r: r["date"].replace("T", " "), reverse=order == "newest")
         return dict(
-            records=selected,
+            records=[{key: value for key, value in row.items() if key != "_extensions"} for row in selected],
             queues=queue_options,
+            extensions=[{"number": number, "name": person["name"]} for number, person in people.items()],
             statuses=sorted({row["status"] for row in rows if row["status"]}, key=str.casefold),
             directions=sorted({row["direction"] for row in rows if row["direction"]}, key=str.casefold),
         )
@@ -627,7 +650,8 @@ def register_pabx(app, login_required, login_user, login_password):
                     raise PABXError("csrf")
                 if not cdr_enabled:
                     raise PABXError("cdr_disabled")
-                filters = {field: request.form.get(field, "") for field in ("start", "end", "status", "direction", "search", "queue")}
+                fields = ("start", "end", "status", "direction", "search", "queue", "extension")
+                filters = {field: request.form.get(field, "") for field in fields}
                 filters["order"] = request.form.get("order", "newest")
                 filters["recording_only"] = request.form.get("recording_only") == "1"
                 result = read_history(filters)
@@ -645,12 +669,14 @@ def register_pabx(app, login_required, login_user, login_password):
                 code = ERROR_STATUS.get(error.code, 502)
                 context["error"] = {
                     "filters": "Escolha um período válido de até 31 dias.",
+                    "history_extension": "Escolha um ramal do cadastro atual ou consulte todos os ramais.",
                     "history_busy": "Já existe uma consulta em andamento. Tente novamente em instantes.",
                     "page_limit": "O resultado excedeu o limite de páginas. Reduza o período.",
                     "cdr_disabled": "O histórico ainda não está habilitado.",
                 }.get(error.code, ADMIN_MESSAGES.get(error.code, "Falha ao consultar o histórico CDR."))
         return render_template(
             "tv_history.html", mode="pabx", view="historico", cdr_enabled=cdr_enabled,
+            history_people=history_people(monitor.snapshot()) if monitor else {},
             filters=filters, csrf=csrf, **context,
         ), code
 

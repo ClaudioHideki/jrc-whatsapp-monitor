@@ -38,6 +38,7 @@ import "./pabx-overview.js?v=20261201-7";
     history_busy: "Já existe uma consulta de histórico em andamento. Tente novamente em instantes.",
     page_limit: "O resultado excedeu o limite de páginas. Reduza o período e consulte novamente.",
     filters: "Informe um período válido de até 31 dias.",
+    history_extension: "Escolha um ramal do cadastro atual ou consulte todos os ramais.",
     config_changed: "A configuração mudou durante a consulta. Consulte novamente.",
     recording_missing: "Consulte o histórico novamente para atualizar as referências das gravações.",
     recording_selection: "A seleção de gravações para o ZIP é inválida.",
@@ -377,6 +378,7 @@ import "./pabx-overview.js?v=20261201-7";
   const previous = byId("pabx-prev");
   const next = byId("pabx-next");
   const { start, end, status, direction, search: historySearch, queue: historyQueue, order: historyOrder, recording_only: recordingOnly } = historyForm.elements;
+  const historyExtension = historyForm.elements.extension;
   const pageSize = 25;
   let historyPage = 1;
   let queriedRecords = [];
@@ -591,7 +593,7 @@ import "./pabx-overview.js?v=20261201-7";
     controls(true);
     historyNotice("Consultando registros CDR…");
     try {
-      const { records: result, statuses, directions, queues = [] } = await (
+      const { records: result, statuses, directions, queues = [], extensions = [] } = await (
         await historyRequest(dashboard.dataset.cdrUrl, filters)
       ).json();
       queriedRecords = result;
@@ -599,6 +601,7 @@ import "./pabx-overview.js?v=20261201-7";
       options(status, statuses.map((name) => [name, name]), "Todas");
       options(direction, directions.map((name) => [name, name]), "Todas");
       options(historyQueue, queues.map(q => [q.code, q.name]), "Todas");
+      options(historyExtension, extensions.map(({ number, name }) => [number, name ? `${number} · ${name}` : number]), "Todos os ramais");
       applyRecordingFilter();
     } catch (error) {
       historyNotice(messages[error.message] || "Falha ao consultar o histórico CDR.", true);
@@ -611,6 +614,7 @@ import "./pabx-overview.js?v=20261201-7";
     if (pending) return;
     const now = new Date(); end.value = dateInput(now); now.setDate(now.getDate() - 6); start.value = dateInput(now);
     historySearch.value = ""; historyQueue.value = ""; status.value = ""; direction.value = ""; historyOrder.value = "newest"; recordingOnly.checked = false;
+    historyExtension.value = "";
     completedFilters = null; updateDownloadButtons(); historyResults.hidden = true; stopRecording();
     historyForm.requestSubmit();
   });

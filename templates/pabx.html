@@ -148,7 +148,7 @@
       <label>De <input name="start" type="date" required></label>
       <label>Até <input name="end" type="date" required></label>
       <label>Pessoa ou ramal <input name="search" type="search" maxlength="150" placeholder="Nome, ramal ou final do número"></label>
-      <label>Equipe <select disabled data-fixed-disabled title="A API não fornece vínculo histórico por equipe"><option>Não informada</option></select></label>
+      {% set selected_extension = '' %}{% include '_pabx_history_extension.html' %}
       <label>Fila atual do ramal <select name="queue"><option value="">Todas</option></select></label>
       <label>Ordenação <select name="order"><option value="newest">Mais recentes primeiro</option><option value="oldest">Mais antigos primeiro</option></select></label>
       <label>Situação <select name="status"><option value="">Todas</option></select></label>
@@ -191,6 +191,6 @@
   {% endif %}
 </main>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>
-<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261201-7') }}"></script>
+<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261202-ramal') }}"></script>
 </body>
 </html>

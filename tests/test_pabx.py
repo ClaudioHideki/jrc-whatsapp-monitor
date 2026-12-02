@@ -560,6 +560,45 @@ class RouteTests(unittest.TestCase):
                 self.assertEqual(len(exported.get_data(as_text=True).splitlines()), 2)
                 media.assert_not_called()
 
+    def test_history_filters_exact_extension_in_site_tv_and_csv(self):
+        self.sign_in()
+        self.provider.cdr = [
+            {**CDR[0], "uniqueid": "received-101"},
+            {**CDR[2], "uniqueid": "outgoing-101"},
+            {**CDR[0], "uniqueid": "internal-101-102", "direcao": "interna", "origem": "102", "destino": "101",
+             "canal": "PJSIP/demo-102-0000000a", "canal2": "PJSIP/demo-101-0000000b"},
+            {**CDR[1], "uniqueid": "external-101", "origem": "101"},
+        ]
+        monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
+        monitor._collect()
+        filters = {**DATES, "extension": "101"}
+        tv_filters = {**filters, "csrf": "a" * 64}
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
+            for path in ("/monitoramento-pabx", "/tv/pabx/historico"):
+                landing = self.client.get(path)
+                self.assertIn(b'name="extension"', landing.data)
+                self.assertIn('101 · Ana Teste'.encode(), landing.data)
+            result = self.client.post("/api/pabx/cdr", json=filters)
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual([row["uniqueid"] for row in result.json["records"]],
+                             ["received-101", "outgoing-101", "internal-101-102"])
+            self.assertTrue(all(row["extension"] == "101" and row["person"] == "Ana Teste" for row in result.json["records"]))
+            self.assertNotIn("_extensions", result.json["records"][0])
+            incoming = self.client.post("/api/pabx/cdr", json={**filters, "direction": "entrada"})
+            self.assertEqual([row["uniqueid"] for row in incoming.json["records"]], ["received-101"])
+            invalid = self.client.post("/api/pabx/cdr", json={**filters, "extension": "10"})
+            self.assertEqual(invalid.status_code, 400)
+            self.assertEqual(invalid.json["error"], "history_extension")
+            tv = self.client.post("/tv/pabx/historico", data=tv_filters)
+            self.assertIn(b'value="101" selected', tv.data)
+            self.assertIn(b"3 registros CDR", tv.data)
+            self.assertNotIn(b"external-101", tv.data)
+            for csv_result in (self.client.post("/api/pabx/cdr/export", json=filters),
+                               self.client.post("/tv/pabx/historico", data={**tv_filters, "action": "export"})):
+                self.assertEqual(csv_result.mimetype, "text/csv")
+                self.assertIn(b"internal-101-102", csv_result.data)
+                self.assertNotIn(b"external-101", csv_result.data)
+
     def test_dokploy_http_profile_is_fixed_for_remote_admin(self):
         fixed = PABXProfile(company="JRC", url=HTTP_ORIGIN, account="demo", interval=15, cdr_customer="55")
         self.service.fixed_http_profile = fixed

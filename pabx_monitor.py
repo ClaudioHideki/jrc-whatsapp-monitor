@@ -306,6 +306,12 @@ class Recording:
     filename_base: str
 
 
+def cdr_extension(value, extensions):
+    value = label(value)
+    match = re.fullmatch(r"(?:PJSIP|SIP)/(.+)-[a-f0-9]{8}", value, re.I)
+    return extensions.get(key(value)) or (extensions.get(match[1]) if match else None)
+
+
 def recording_filename(row, extensions):
     stamp = "data-hora-nao-informadas"
     for value in (row.get("calldate"), row.get("start")):
@@ -322,10 +328,7 @@ def recording_filename(row, extensions):
     secondary = ("canal", "origem") if primary[0] == "canal2" else ("canal2", "destino")
     ramal = "nao-identificado"
     for name in (*primary, *secondary):
-        value = label(row.get(name))
-        identifier = key(value)
-        match = re.fullmatch(r"(?:PJSIP|SIP)/(.+)-[a-f0-9]{8}", value, re.I)
-        confirmed = extensions.get(identifier) or (extensions.get(match[1]) if match else None)
+        confirmed = cdr_extension(row.get(name), extensions)
         if confirmed:
             ramal = confirmed
             break
@@ -333,22 +336,23 @@ def recording_filename(row, extensions):
 
 
 def cdr_identity(row, extensions, people):
-    inbound = label(row.get("direcao")).casefold() == "entrada"
-    fields = ("canal2", "destino", "canal", "origem") if inbound else ("canal", "origem", "canal2", "destino")
-    alias = ""
-    for field in fields:
-        value = label(row.get(field))
-        match = re.fullmatch(r"(?:PJSIP|SIP)/(.+)-[a-f0-9]{8}", value, re.I)
-        candidate = extensions.get(key(value)) or (extensions.get(match[1]) if match else None)
-        if candidate:
-            alias = candidate
-            break
+    direction = label(row.get("direcao")).casefold()
+    origin, target = (cdr_extension(row.get(field), extensions) for field in ("canal", "canal2"))
+    dialed_origin, dialed_target = (cdr_extension(row.get(field), extensions) for field in ("origem", "destino"))
+    ordered_aliases = (target, dialed_target, origin, dialed_origin) if direction == "entrada" else (origin, dialed_origin, target, dialed_target)
+    alias = next((value for value in ordered_aliases if value), "")
+    # A plain number is a fallback only on the internal leg indicated by the CDR.
+    if direction in ("saida", "saída", "interna", "intra"):
+        origin = origin or dialed_origin
+    if direction in ("entrada", "interna", "intra"):
+        target = target or dialed_target
     candidates = [p for p in people if p.get("extension") == alias] if alias else []
     person = candidates[0] if len(candidates) == 1 else {}
     return {
         "extension": alias,
         "person": person.get("name", ""),
         "current_queues": [q["code"] for q in person.get("queues", [])],
+        "_extensions": tuple(value for value in (origin, target) if value),
     }
 
 
@@ -554,20 +558,20 @@ class PABXMonitor:
         if not self._history_lock.acquire(blocking=False):
             raise PABXError("history_busy")
         try:
-            period = (start, end)
             with self._state_lock:
                 if self._error in self.BLOCKED_DATA_ERRORS:
                     raise PABXError(self._error)
-                cached = self._history_cache
-                if cached and cached[0] == period and time.monotonic() < cached[1]:
-                    return cached[2]
                 extensions = self._recording_extensions
                 people = (self._data or {}).get("extensions", []) if self._error is None else []
+                query_key = (start, end, extensions)
+                cached = self._history_cache
+                if cached and cached[0] == query_key and time.monotonic() < cached[1]:
+                    return cached[2]
             rows, recordings = cdr_data(self.client, start, end, self._stop, self._recording_key, extensions, people)
             with self._state_lock:
                 if self._error in self.BLOCKED_DATA_ERRORS:
                     raise PABXError(self._error)
-                self._history_cache = (period, time.monotonic() + 60, rows, recordings)
+                self._history_cache = (query_key, time.monotonic() + 60, rows, recordings)
             return rows
         except PABXError:
             with self._state_lock:

@@ -10,7 +10,7 @@
     <label>De <input type="date" name="start" value="{{ filters.start }}" required></label>
     <label>Até <input type="date" name="end" value="{{ filters.end }}" required></label>
     <label>Pessoa ou ramal <input name="search" value="{{ filters.search or '' }}" maxlength="150" placeholder="Nome, ramal ou final do número"></label>
-    <label>Equipe <select disabled><option>Não informada</option></select></label>
+    {% set selected_extension = filters.extension %}{% include '_pabx_history_extension.html' %}
     <label>Fila atual do ramal <select name="queue"><option value="">Todas</option>{% for q in (result.queues if result else []) %}<option value="{{ q.code }}" {% if filters.queue == q.code %}selected{% endif %}>{{ q.name }}</option>{% endfor %}</select></label>
     <label>Ordenação <select name="order"><option value="newest">Mais recentes primeiro</option><option value="oldest" {% if filters.order == 'oldest' %}selected{% endif %}>Mais antigos primeiro</option></select></label>
     <label>Situação <select name="status"><option value="">Todas</option>
