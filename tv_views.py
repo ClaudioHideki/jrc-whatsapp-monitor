@@ -111,8 +111,8 @@ def tv_overview_context(data, selected, search, state, report, live):
         ("abandoned", "Abandonadas hoje", "error", False),
         ("average_wait", "Espera média", "warn", True),
         ("total_wait", "Tempo total de espera", "warn", True),
-        ("average_handle", "Tempo médio de atendimento", "blue", True),
-        ("total_handle", "Tempo total de atendimento", "blue", True),
+        ("average_handle", "Tempo médio de atendimento", "violet", True),
+        ("total_handle", "Tempo total de atendimento", "violet", True),
     ]:
         primary = key in ("extensions_in_call", "available")
         if primary:
