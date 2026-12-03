@@ -6,12 +6,16 @@
   {% if not editing %}<meta http-equiv="refresh" content="15">{% endif %}
   <title>JRC | Monitoramento de telefonia</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261201-7') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261202-linha') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261203-layout') }}">
 </head>
 <body class="tv tv-overview tv-theme-{{ theme }}" data-tv-overview-version="20261201-7">
 <header class="tvo-header">
-  <div class="tvo-brand"><img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" alt="JRC"><h1>JRC | Monitoramento de telefonia</h1></div>
-  <div class="tvo-header-actions"><span>Última coleta válida <strong>{{ local_time }}</strong><small>TV / CDR 20261201-7 · Compatível</small></span>
+  <div class="tvo-brand">
+    <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" alt="JRC">
+    <h1>Monitoramento de telefonia</h1>
+    {% if overview.live %}<span class="tvo-live">Ao vivo</span>{% endif %}
+  </div>
+  <div class="tvo-header-actions"><span>Última coleta válida <strong>{{ local_time }}</strong></span>
     <a href="{{ url_for('pabx.page') }}">Painel completo</a>
     <a href="{{ overview_url(tema='claro' if theme == 'dark' else 'escuro') }}">{{ 'Claro' if theme == 'dark' else 'Escuro' }}</a>
   </div>
@@ -44,11 +48,19 @@
   </form>
   {% if editing %}<p class="tvo-note">Atualização pausada enquanto você seleciona as filas. Clique em Aplicar para voltar à visão ao vivo.</p>{% endif %}
   {% if overview.invalid %}<p class="tvo-warning">Uma fila selecionada não está disponível. Limpe ou ajuste o filtro.</p>{% endif %}
-  <section class="tvo-metrics" aria-label="Indicadores">
-    {% for metric in overview.metrics %}
-      <div class="tvo-metric tvo-tone-{{ metric.tone }}" data-overview-metric="{{ metric.key }}" title="{{ metric.source }}"><span>{{ metric.title }}</span><strong>{{ metric.value }}</strong>{% if metric.source %}<small class="tvo-metric-source">{{ metric.source }}</small>{% endif %}</div>
+  {% set live_metric_keys = ['extensions_in_call', 'available'] %}
+  <div class="tvo-metric-groups">
+    {% for group, title in [('now', 'Agora'), ('today', 'Hoje')] %}
+    <section class="tvo-metric-group tvo-metric-group-{{ group }}" aria-labelledby="tvo-metrics-{{ group }}">
+      <h2 id="tvo-metrics-{{ group }}">{{ title }}</h2>
+      <div class="tvo-metrics">
+      {% for metric in overview.metrics if (metric.key in live_metric_keys) == (group == 'now') %}
+        <div class="tvo-metric tvo-tone-{{ metric.tone }}" data-overview-metric="{{ metric.key }}" title="{{ metric.source }}"><span>{{ metric.title }}</span><strong>{{ metric.value }}</strong>{% if metric.source %}<small class="tvo-metric-source">{{ metric.source }}</small>{% endif %}</div>
+      {% endfor %}
+      </div>
+    </section>
     {% endfor %}
-  </section>
+  </div>
   <div class="tvo-columns">
     <section class="tvo-panel tvo-team" aria-labelledby="tvo-team-heading">
       <div class="tvo-section-heading"><h2 id="tvo-team-heading">{{ 'Equipe ao vivo' if overview.live else 'Equipe · sem dados ao vivo' }}</h2>
@@ -58,9 +70,14 @@
           {% endfor %}
         </nav>
       </div>
-      <table class="tvo-roster"><thead><tr><th scope="col">Ramal / pessoa</th><th scope="col">Filas</th><th scope="col">Situação</th></tr></thead>
+      <table class="tvo-roster"><thead><tr><th scope="col">Pessoa / ramal</th><th scope="col">Filas</th><th scope="col">Situação</th></tr></thead>
         <tbody>{% for row in overview.roster %}
-          <tr data-overview-ramal="{{ row.extension }}"><td><span class="tvo-ramal">{{ row.extension or '—' }}</span> <span class="tvo-name">{{ row.name or 'Nome não informado' }}</span></td>
+          <tr data-overview-ramal="{{ row.extension }}"><td>
+            <div class="tvo-person">
+              <span class="tvo-avatar" aria-hidden="true">{% for part in (row.name or '').split()[:2] %}{{ part[0]|upper }}{% else %}–{% endfor %}</span>
+              <span><strong>{{ row.name or 'Nome não informado' }}</strong>{% if row.extension %}<small>Ramal {{ row.extension }}</small>{% endif %}</span>
+            </div>
+            </td>
             <td title="{{ row.queues|map(attribute='name')|join(', ') }}">{{ row.queue_label or '—' }}</td>
             <td><span class="tvo-badge tvo-tone-{{ row.display_state[1] }}">{{ row.display_state[0] }}</span></td></tr>
         {% else %}<tr><td colspan="3">{{ 'Nenhum ramal para os filtros.' if overview.live else 'Aguardando coleta válida.' }}</td></tr>{% endfor %}</tbody>
