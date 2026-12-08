@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 
 
 def paginate(rows, page, per_page):
@@ -78,6 +79,8 @@ def summarize_tv_cdr(rows):
     total = sum(values) if all(type(n) is int and n >= 0 for n in values) else None
     mean = (2 * total + len(values)) // (2 * len(values)) if total is not None and values else None
     return {"received_today": len(inbound), "answered_today": len(answered),
+            "records_today": len(rows),
+            "records_by_extension": dict(Counter(row["extension"] for row in rows if row.get("extension"))),
             "cdr_average_handle": mean, "cdr_total_handle": total,
             "received_hours": hours, "missing_hour": missing_hour}
 
@@ -88,6 +91,67 @@ def tv_metric_value(value, duration=False):
     if duration:
         return f"{value // 3600:02d}:{value // 60 % 60:02d}:{value % 60:02d}"
     return str(value)
+
+
+# Same HOYA labels for both views. Source names identify PABX data that can support them.
+HOYA_GROUPS = (
+    ("Voz", "Em atendimento", "voice", True),
+    ("Voz", "No período", "voice", False),
+    ("WhatsApp / Chat", "Em atendimento", "digital", True),
+    ("WhatsApp / Chat", "No período", "digital", False),
+)
+HOYA_LIVE = (
+    ("conversation", "Em conversação", "blue", "extensions_in_call", False),
+    ("waiting", "Aguardando", "warn", "waiting", False),
+    ("handling", "Em atendimento", "blue", "", False),
+)
+HOYA_PERIOD = (
+    ("records", "Registros", "blue", "records_today", False),
+    ("users", "Usuários", "good", "", False),
+    ("campaigns", "Campanhas", "blue", "", False),
+    ("queue_mean", "Fila média", "warn", "average_wait", True),
+    ("talk_wrap", "Fala + pós", "good", "", True),
+)
+
+
+def hoya_overview_groups(values=None):
+    values = values or {}
+    return [
+        dict(channel=channel, title=title, mode=mode, live=live,
+             cards=[dict(key=key, label=label, tone=tone, source=source if mode == "voice" else "",
+                         duration=duration, value=tv_metric_value(values.get(source), duration)
+                         if mode == "voice" else None)
+                    for key, label, tone, source, duration in (HOYA_LIVE if live else HOYA_PERIOD)])
+        for channel, title, mode, live in HOYA_GROUPS
+    ]
+
+
+def hoya_management(report, waiting, queue_count):
+    volume = report.get("volume") or {}
+    total = volume.get("total")
+    abandoned = report.get("abandoned")
+    rate = (f"{100 * abandoned / total:.1f}".replace(".", ",") + "%"
+            if total and abandoned is not None and abandoned == volume.get("abandonadas") else None)
+    return [
+        ("Resultados do período", [
+            ("Registros no período", tv_metric_value(report.get("records_today"))),
+            ("Usuários identificados", None), ("Média de fala + pós", None),
+            ("Fila média informada", tv_metric_value(report.get("average_wait"), True)),
+        ]),
+        ("Filas na coleta", [
+            ("Em fila", tv_metric_value(waiting.get("waiting"))), ("Em atendimento", None),
+            ("Filas carregadas", tv_metric_value(queue_count)), ("Filas com base para SLA", None),
+            ("Filas abaixo da meta", None),
+        ]),
+        ("Pausas no período", [
+            ("Intervalos por endpoint", None), ("Usuários identificados", None),
+            ("Endpoints identificados", None), ("Tempo identificado", None),
+        ]),
+        ("Indicadores gerenciais", [
+            ("SLA do dia", None), ("TMA oficial", None),
+            ("Taxa de abandono nas filas", rate), ("Taxa de transferências", None),
+        ]),
+    ]
 
 
 def tv_chart(values, duration=False):
@@ -102,7 +166,7 @@ def tv_chart(values, duration=False):
             for i, v in enumerate(values)]
 
 
-def tv_overview_context(data, selected, search, state, report, live):
+def tv_overview_context(data, selected, search, state, report, live, waiting=None):
     queues = data.get("queues", []) if live else []
     known = {q["code"] for q in queues}
     selected = tuple(dict.fromkeys(selected))
@@ -113,6 +177,7 @@ def tv_overview_context(data, selected, search, state, report, live):
     indicators = data.get("indicators", {}) if live and not invalid else {}
     counts = {"operational": sum(tv_state(row) in TV_PRIORITY for row in rows),
               "all": len(rows),
+              "connected": sum(row.get("registered") is True for row in rows),
               "available": sum(tv_state(row) == "available" for row in rows),
               "in_call": sum(tv_state(row) == "in_call" for row in rows)}
     if state not in counts:
@@ -120,16 +185,18 @@ def tv_overview_context(data, selected, search, state, report, live):
     term = search.casefold()
     roster = [dict(row, display_state=TV_OVERVIEW_STATES[tv_state(row)],
                    queue_label=", ".join(compact_queue(q["name"]) for q in row.get("queues", [])))
-              for row in rows if (state == "all" or
-                    (state == "operational" and tv_state(row) in TV_PRIORITY) or tv_state(row) == state)
+              for row in rows if (state == "all" or (state == "connected" and row.get("registered") is True)
+                      or (state == "operational" and tv_state(row) in TV_PRIORITY) or tv_state(row) == state)
               and (not term or term in (row.get("extension", "") + " " + row.get("name", "")).casefold())]
     roster.sort(key=lambda row: TV_PRIORITY.get(tv_state(row), 5))
     queue_cards = []
+    waiting_count = (waiting or {}).get("waiting") if live and not invalid else None
     for q in queues:
         if invalid or (scoped and q["code"] not in selected):
             continue
         members = q.get("members", [])
         queue_cards.append(dict(q, compact_name=compact_queue(q["name"]),
+            waiting=waiting_count if len(selected) == 1 or len(queues) == 1 else None,
             active=sum(m.get("in_call") is True for m in members) if any(m.get("in_call") is not None for m in members) else None,
             members=[dict(m, display_state=("Pausado", "warn") if m.get("paused") is True
                           else TV_OVERVIEW_STATES[tv_state(m)]) for m in members]))
@@ -171,8 +238,16 @@ def tv_overview_context(data, selected, search, state, report, live):
             else:
                 source = "Sem dado confirmado"
         metrics.append({"key": key, "title": title, "tone": tone, "value": value if value is not None else "—", "source": source})
+    voice = {
+        "extensions_in_call": (counts["in_call"] if scoped else indicators["extensions_in_call"])
+        if indicators.get("extensions_in_call") is not None else None,
+        "waiting": waiting_count, "average_wait": report.get("average_wait"),
+        "records_today": (report.get("volume") or {}).get("total") if scoped else report.get("records_today"),
+    }
     return {"live": live, "invalid": invalid, "selected": selected, "search": search, "state": state,
             "counts": counts, "roster": roster, "queues": queues, "queue_cards": queue_cards,
+            "hoya_groups": hoya_overview_groups(voice),
+            "records_by_extension": report.get("records_by_extension") if not scoped else None,
             "metrics": metrics, "received": None if scoped else tv_metric_value(report.get("received_today")),
             "answered": None if scoped else tv_metric_value(report.get("answered_today")),
             "received_chart": [] if scoped else tv_chart(report.get("received_hours")),

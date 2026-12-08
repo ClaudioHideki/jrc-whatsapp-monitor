@@ -411,7 +411,7 @@ def daily_metrics(client, queues, selected=()):
     empty = {'abandoned': None, 'average_wait': None, 'total_wait': None,
              'average_handle': None, 'total_handle': None, 'hourly_wait': [None] * 24,
              'abandoned_average_wait': None, 'abandoned_total_wait': None,
-             'queue_wait_count': None, 'wait_source': None}
+             'queue_wait_count': None, 'wait_source': None, 'volume': None, 'talk_total': None}
     scope = confirmed_queues(queues, selected)
     if scope is None or (len(scope) != len(queues) and len(scope) != 1):
         return empty
@@ -461,10 +461,12 @@ def daily_metrics(client, queues, selected=()):
     # An empty tf report is a reported zero total only when vc independently
     # confirms no attended queue records (including a valid empty response).
     volume = reports.get('vc')
+    empty['volume'] = performance_volume(volume, day, day)
     if reports.get('tf') == [] and not (volume == [] or (
             volume and volume_abandoned(volume, day) is not None and
             all(nonnegative_int(row.get('atendidas')) == 0 for row in volume))):
         total = None
+    empty['talk_total'] = total
     if empty['average_handle'] is None:
         empty['average_handle'] = average
     if empty['total_handle'] is None:

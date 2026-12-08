@@ -8,7 +8,7 @@
   <title>{{ 'PABX' if mode == 'pabx' else 'WhatsApp' }} | JRC Modo TV</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261208') }}">
   {% block styles %}{% endblock %}
-  {% if mode == 'pabx' %}<link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='1') }}">{% endif %}
+  {% if mode == 'pabx' %}<link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='2') }}">{% endif %}
 </head>
 <body class="tv{{ ' pabx-layout pabx-screen-tv' if mode == 'pabx' else '' }}"{% if mode == 'pabx' %} data-pabx-view="{{ view }}"{% endif %}>
   {% if mode == 'pabx' %}

@@ -1,4 +1,6 @@
 {% from '_tv_components.html' import bars %}
+{% from '_pabx_indicator_cells.html' import indicator %}
+{% from '_pabx_hoya_overview.html' import queue_fields %}
 {% set pause_states = {true: ('Pausado', 'warn'), false: ('Não pausado', 'good'), none: ('Pausa não informada', 'neutral')} %}
 {% if view == 'ramais' %}
 <section class="tv-panel tv-roster" aria-labelledby="tv-extension-title">
@@ -59,6 +61,12 @@
     <span class="tv-status-badge tv-status-{{ tone }}">{{ state }}</span>
   </div>
   <p>{{ 'Registrado' if attendant.registered is true else 'Não registrado' if attendant.registered is false else 'Registro não informado' }}</p>
+  <dl class="pabx-management-metrics">
+    <div><dt>Registros no período</dt><dd>{{ indicator(attendant_records) }}</dd></div>
+    {% for label in ['Tempo no estado', 'Primeiro login', 'Tempo logado', 'Fim da jornada', 'Fila total informada', 'Pós-atendimento', 'Fala + pós', 'Tempo em pausa'] %}
+    <div><dt>{{ label }}</dt><dd>{{ indicator(none) }}</dd></div>
+    {% endfor %}
+  </dl>
   <h4>Filas do atendente</h4>
   <ul class="tv-list">
     {% for queue in attendant.queues %}
@@ -76,6 +84,11 @@
 {% elif view == 'pausas' %}
 <section class="tv-panel" aria-labelledby="tv-pause-title">
   <div class="pabx-section-banner"><h2 id="tv-pause-title">Pausas por fila</h2></div>
+  <dl class="pabx-management-metrics">
+    {% for label in ['Intervalos no período', 'Tempo em pausa', 'Usuários identificados', 'Endpoints identificados'] %}
+    <div><dt>{{ label }}</dt><dd>{{ indicator(none) }}</dd></div>
+    {% endfor %}
+  </dl>
   {% if pauses is not none %}
   <p>Estado na última coleta. Um atendente pode aparecer em mais de uma fila.</p>
   {% set has_members = pauses[true] or pauses[false] or pauses[none] %}
@@ -85,23 +98,30 @@
     {% endfor %}
   </dl>
   {% if pauses[true] %}
-  <ul class="tv-list">
+  <div class="tv-table-wrap" tabindex="0" aria-label="Pausas atuais por fila">
+  <table class="tv-table">
+    <thead><tr><th scope="col">Atendente</th><th scope="col">Ramal</th><th scope="col">Fila</th><th scope="col">Canal</th><th scope="col">Início</th><th scope="col">Fim</th><th scope="col">Duração</th><th scope="col">Motivo</th><th scope="col">Situação</th></tr></thead>
+    <tbody>
     {% for queue, member in pauses[true] %}
-    <li>
-      <div class="tv-identity">
+    <tr>
+      <td>
         <strong>{% if member.extension in people %}<a href="{{ url_for(request.endpoint, visao='atendente', ramal=member.extension) }}">{% endif %}{{ member.name or 'Membro não identificado' }}{% if member.extension in people %}</a>{% endif %}</strong>
-        <span>{% if member.extension %}Ramal {{ member.extension }} · {% endif %}{{ queue }}</span>
-      </div>
-      <span class="tv-status-badge tv-status-warn">Pausado</span>
-    </li>
+      </td><td>{{ indicator(member.extension) }}</td><td>{{ queue }}</td><td>Voz</td>
+      {% for field in range(4) %}<td>{{ indicator(none) }}</td>{% endfor %}
+      <td><span class="tv-status-badge tv-status-warn">Pausado</span></td>
+    </tr>
     {% endfor %}
-  </ul>
+    </tbody>
+  </table>
+  </div>
   {% elif has_members %}<p>Nenhum vínculo foi informado como pausado.</p>
   {% else %}<p>Nenhum vínculo entre atendentes e filas foi informado.</p>{% endif %}
   {% else %}<p>Aguardando coleta válida para exibir as pausas.</p>{% endif %}
 </section>
 {% elif view == 'graficos' %}
 <div class="pabx-section-banner"><h2>Indicadores de telefonia</h2></div>
+<p class="pabx-channel-note">Resumo de hoje em Brasília. Campos em branco aguardam dados confirmados.</p>
+{% include '_pabx_hoya_management.html' %}
 {% set cards = [('total', 'Ramais', 'blue'), ('queues', 'Filas', 'blue'), ('active_calls', 'Chamadas ativas', 'blue'),
   ('extensions_in_call', 'Ramais em ligação', 'blue'), ('available', 'Livres', 'good'), ('busy', 'Ocupados', 'orange'),
   ('ringing', 'Tocando', 'warn'), ('registered', 'Registrados', 'good'), ('unregistered', 'Não registrados', 'error'),
@@ -138,6 +158,7 @@
     <h3>{{ queue.name }}</h3>
     <a href="{{ url_for('pabx.tv_performance', fila=queue.code) }}">Ver desempenho da fila</a>
     {% if cdr_enabled %} · <a href="{{ url_for('pabx.tv_callbacks', fila=queue.code) }}">Possíveis retornos</a>{% endif %}
+    {{ queue_fields(queue_waiting if queues|length == 1 else none) }}
     <p>{{ queue.members|length }} {{ 'membro' if queue.members|length == 1 else 'membros' }}{% if queue.strategy %} · {{ queue.strategy }}{% endif %} · {{ 'Presente no painel operacional' if queue.monitored else 'Sem dados no painel operacional' }}</p>
     {% if queue.members %}
     <ul class="tv-list">

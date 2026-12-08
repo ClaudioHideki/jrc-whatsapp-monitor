@@ -1,3 +1,4 @@
+{% from '_pabx_hoya_overview.html' import channel_metrics %}
 <section id="pabx-overview" data-pabx-panel aria-labelledby="pabx-overview-title">
   <h2 id="pabx-overview-title" class="pabx-sr-only">Visão geral</h2>
   <div class="pabx-overview-filters">
@@ -16,6 +17,7 @@
     <label>Buscar pessoa ou ramal <input id="pabx-overview-search" type="search" placeholder="Nome ou ramal" aria-describedby="pabx-search-scope"></label>
   </div>
   <p class="muted pabx-search-scope" id="pabx-search-scope">A pesquisa afeta apenas a tabela.</p>
+  {{ channel_metrics(hoya_groups) }}
   <div class="pabx-overview-metrics">
     {% for key, title, tone, symbol in [
       ('extensions_in_call', 'Em ligação', 'blue', '☎'),
@@ -41,7 +43,7 @@
         <h2 id="pabx-live-heading">Equipe ao vivo</h2>
         <div class="pabx-quick-filters" role="group" aria-label="Situação da equipe">
           {% set overview_filters = [('operational', 'Ativos', 'blue')] if tv_overview else [] %}
-          {% for key, title, tone in overview_filters + [('', 'Todos', 'blue'), ('available', 'Disponíveis', 'green'), ('in_call', 'Em ligação', 'cyan')] %}
+          {% for key, title, tone in overview_filters + [('', 'Todos', 'blue'), ('connected', 'Conectados', 'blue'), ('in_call', 'Em conversação', 'cyan'), ('available', 'Agentes disponíveis', 'green')] %}
           <button type="button" data-overview-filter="{{ key }}" data-tone="{{ tone }}"
                   aria-controls="pabx-overview-extensions"
                   aria-pressed="{{ 'true' if key == ('operational' if tv_overview else '') else 'false' }}">{{ title }} <span>—</span></button>
@@ -50,8 +52,9 @@
       </div>
       <p id="pabx-team-source" class="muted">A API informa as filas atuais por ramal; não informa a equipe.</p>
       <div class="pabx-table-wrap pabx-overview-table" tabindex="0" aria-label="Equipe por ramal">
-        <table class="client-table pabx-table">
-          <thead><tr><th scope="col">Ramal / pessoa</th><th scope="col">Filas</th><th scope="col">Situação</th></tr></thead>
+        <table class="client-table pabx-table pabx-hoya-team-table">
+          <colgroup><col class="pabx-team-person"><col class="pabx-team-queue"><col class="pabx-team-state"><col><col><col><col></colgroup>
+          <thead><tr><th scope="col">Ramal / pessoa</th><th scope="col">Fila / campanha</th><th scope="col">Situação</th><th scope="col">Tempo no estado</th><th scope="col">Registros no período</th><th scope="col">Tempo logado</th><th scope="col">Fim da jornada</th></tr></thead>
           <tbody id="pabx-overview-extensions"></tbody>
         </table>
       </div>

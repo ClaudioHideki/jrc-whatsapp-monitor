@@ -1,4 +1,4 @@
-import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261201-7";
+import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs?v=20261208-indicadores";
 
 (() => {
   const byId = id => document.getElementById(id);
@@ -31,7 +31,7 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
   let observedDay = "";
   let cdrPending = false;
   let queueLive = {}, queueDaily = {}, cdrTotals = {};
-  let liveKey = "", reportKey = "", dailyCheckedAt = 0, cdrCheckedAt = 0;
+  let liveKey = "", reportKey = "", liveCheckedAt = 0, dailyCheckedAt = 0, cdrCheckedAt = 0;
   let liveRequest = 0, dailyRequest = 0;
   let liveInFlight = false, dailyInFlight = false;
   let reportMessage = "Aguardando relatório confirmado.";
@@ -142,6 +142,23 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       ringing: rows.filter(row => row.status === "ringing").length,
       unregistered: rows.filter(row => row.registered === false).length,
     };
+    const channelValues = {
+      extensions_in_call: live?.indicators?.extensions_in_call == null ? null
+        : scoped ? computed.extensions_in_call : live.indicators.extensions_in_call,
+      waiting: queueLive.waiting,
+      records_today: scoped ? queueDaily.volume?.total : cdrTotals.records_today,
+      average_wait: queueDaily.average_wait,
+    };
+    for (const metric of overview.querySelectorAll("[data-hoya-source]")) {
+      const value = live && knownQueue ? count(channelValues[metric.dataset.hoyaSource]) : null;
+      metric.textContent = value == null ? "" : metric.dataset.hoyaDuration ? fmtDuration(value) : number.format(value);
+      if (value == null) metric.setAttribute("aria-label", "Sem dado confirmado");
+      else metric.removeAttribute("aria-label");
+      if (metric.dataset.hoyaSource === "waiting") {
+        if (value == null) metric.parentElement.removeAttribute("data-hoya-waiting");
+        else metric.parentElement.dataset.hoyaWaiting = value > 0 ? "positive" : "zero";
+      }
+    }
     for (const metric of overview.querySelectorAll("[data-overview-metric]")) {
       const key = metric.dataset.overviewMetric;
       const isCdr = key === "received_today" || key === "answered_today";
@@ -176,6 +193,7 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       filter.setAttribute("aria-pressed", String(state === selectedState));
       const count = !live || !knownQueue ? null : !state ? rows.length
         : state === "operational" ? overviewRows(rows, "", state, statusOf).length
+          : state === "connected" ? rows.filter(row => row.registered === true).length
           : live.indicators[key] == null ? null : rows.filter(row => statusOf(row) === state).length;
       filter.querySelector("span").textContent = count == null ? "—" : number.format(count);
     }
@@ -200,6 +218,12 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       const membership = node("td", row.queues.map(queue => tv ? compactQueueName(queue.name) : queue.name).join(", ") || "—");
       membership.title = row.queues.map(queue => queue.name).join(", ");
       tr.append(person, membership, state);
+      const records = scoped ? null : count(cdrTotals.records_by_extension?.get(row.extension));
+      for (const value of [null, records, null, null]) {
+        const cell = node("td", value == null ? "" : number.format(value));
+        if (value == null) cell.setAttribute("aria-label", "Sem dado confirmado");
+        tr.append(cell);
+      }
       return tr;
     }));
     byId("pabx-overview-count").textContent = live
@@ -222,6 +246,16 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       title.title = queue.name;
       title.setAttribute("aria-label", queue.name);
       card.append(title, node("p", context.join(" · "), "muted"));
+      const metrics = node("dl", "", "pabx-channel-queue-metrics");
+      const waiting = displayed.length === 1 && live && knownQueue ? count(queueLive.waiting) : null;
+      for (const [label, value] of [["Em fila", waiting], ["Em atendimento", null], ["SLA", null], ["Alvo", null]]) {
+        const field = node("div", "");
+        const valueCell = node("dd", value == null ? "" : number.format(value));
+        if (value == null) valueCell.setAttribute("aria-label", "Sem dado confirmado");
+        field.append(node("dt", label), valueCell);
+        metrics.append(field);
+      }
+      card.append(metrics);
       const memberList = node("ul", "", "pabx-overview-members");
       for (const member of queue.members) {
         const memberRow = node("li", "");
@@ -308,6 +342,12 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
   function refreshQueueMetrics() {
     if (!dashboard.dataset.queueMetricsUrl || overview.hidden || networkError || snapshot?.state !== "connected" || snapshot.stale) return;
     const scope = JSON.stringify([...selectedQueues].sort());
+    if (!liveInFlight && (liveKey !== scope || Date.now() - liveCheckedAt >= 15000)) {
+      if (liveKey !== scope) queueLive = {};
+      liveKey = scope;
+      liveCheckedAt = Date.now();
+      requestQueueMetrics("live");
+    }
     const day = dayFormat.format(new Date());
     const report = day + scope;
     if (!dailyInFlight && (reportKey !== report || Date.now() - dailyCheckedAt >= 300000)) {
@@ -353,7 +393,12 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
       const times = answered.map(row => row.answer_seconds);
       const total = times.every(n => Number.isSafeInteger(n) && n >= 0)
         ? times.reduce((sum, n) => sum + n, 0) : null;
+      const recordsByExtension = new Map();
+      for (const row of records) {
+        if (row.extension) recordsByExtension.set(row.extension, (recordsByExtension.get(row.extension) || 0) + 1);
+      }
       cdrTotals = {received_today: inbound.length, answered_today: answered.length,
+        records_today: records.length, records_by_extension: recordsByExtension,
         total_handle: Number.isSafeInteger(total) ? total : null,
         average_handle: Number.isSafeInteger(total) && times.length ? Math.round(total / times.length) : null};
       render();

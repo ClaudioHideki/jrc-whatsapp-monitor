@@ -1,8 +1,21 @@
 import unittest
-from tv_views import summarize_tv_cdr, tv_overview_context, tv_chart
+from tv_views import hoya_management, hoya_overview_groups, summarize_tv_cdr, tv_overview_context, tv_chart
 
 
 class TVOverviewTests(unittest.TestCase):
+    def test_hoya_groups_use_only_confirmed_values_and_never_share_voice_with_digital(self):
+        groups = hoya_overview_groups({"waiting": 0, "records_today": 8, "average_wait": 21,
+                                       "extensions_in_call": 2, "handling": 99})
+        self.assertEqual([len(group["cards"]) for group in groups], [3, 5, 3, 5])
+        voice = {card["key"]: card["value"] for group in groups[:2] for card in group["cards"]}
+        self.assertEqual(voice["waiting"], "0")
+        self.assertEqual(voice["records"], "8")
+        self.assertEqual(voice["queue_mean"], "00:00:21")
+        self.assertIsNone(voice["handling"])
+        self.assertTrue(all(card["value"] is None and not card["source"] for group in groups[2:] for card in group["cards"]))
+        known = {"volume": {"total": 8, "abandonadas": 2}, "abandoned": 2}
+        self.assertEqual(dict(hoya_management(known, {}, 1)[-1][1])["Taxa de abandono nas filas"], "25,0%")
+        self.assertIsNone(dict(hoya_management({**known, "abandoned": 3}, {}, 1)[-1][1])["Taxa de abandono nas filas"])
     def test_cdr_summary_counts_only_inbound_and_preserves_zero(self):
         rows = [{"direction":"entrada","status":"Atendida","date":"2026-12-01 08:15:00"},
                 {"direction":"entrada","status":"Não atendida","date":"unknown"},

@@ -9,7 +9,7 @@
   <script id="tv-fallback" src="{{ url_for('static', filename='tv-fallback.js', v='20261201-7') }}" data-monitor="pabx" data-tv-url="{{ url_for('pabx.tv', visao='geral') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261201-7') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css', v='20261201-7') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='2') }}">
 </head>
 <body class="pabx-layout pabx-dashboard{{ ' pabx-dashboard-tv pabx-screen-tv' if tv_overview else '' }}" data-pabx-view="geral">
   {% call pabx_header() %}
@@ -171,6 +171,6 @@
   {% endif %}
 </main>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>
-<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261208-layout') }}"></script>
+<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261208-indicadores') }}"></script>
 </body>
 </html>

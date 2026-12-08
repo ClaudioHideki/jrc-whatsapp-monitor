@@ -262,12 +262,73 @@ html[data-theme="dark"] .pabx-layout, .pabx-layout.tv-theme-dark {
 .pabx-layout .pabx-section-banner p { color: #fff; }
 .pabx-layout.tv-theme-dark .tvo-roster .tvo-name { color: var(--workspace-ink); }
 
+.pabx-channel-overview, .pabx-channel-cards, .pabx-channel-queue-metrics, .pabx-management-metrics {
+  display: -webkit-flex;
+  display: flex;
+}
+.pabx-channel-overview, .pabx-management-metrics { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.pabx-channel-overview { margin: 0 -3px; }
+.pabx-channel-group { min-width: 0; padding: 2px 3px 5px; }
+.pabx-channel-current { width: 37%; }
+.pabx-channel-period { width: 63%; }
+.pabx-layout .pabx-channel-group h3 {
+  display: inline-block; margin: 0 0 4px; padding: 2px 6px; border-radius: 3px;
+  background: #e1edf8; background: var(--workspace-table);
+  color: #174478; color: var(--workspace-ink); font-size: 11px;
+}
+.pabx-channel-group h3 span { font-weight: 600; }
+.pabx-channel-card {
+  -webkit-flex: 1 1 0; flex: 1 1 0;
+  min-width: 0; min-height: 47px; padding: 5px 7px; margin-right: 4px;
+  background: #f3f8fc; background: var(--workspace-row);
+  border: 1px solid #c8dceb; border-color: var(--workspace-line); border-left: 3px solid #4e9ad3;
+  border-radius: 4px;
+}
+.pabx-channel-card:last-child { margin-right: 0; }
+.pabx-channel-good { border-left-color: #54a96d; }
+.pabx-channel-warn { border-left-color: #d29c3e; }
+.pabx-channel-card[data-hoya-waiting="positive"] { border-color: #d57481; background: #fff0f2; color: #912336; }
+.pabx-channel-card[data-hoya-waiting="zero"] { border-color: #7aba91; background: #eef8f0; color: #22593b; }
+.pabx-channel-card h4 { font-size: 11px; font-weight: 650; margin: 0 0 1px; overflow-wrap: break-word; }
+.pabx-channel-card strong { display: block; min-height: 1.15em; font-size: 20px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.pabx-layout p.pabx-channel-note { color: #506681; color: var(--workspace-muted); font-size: 11px; margin: 3px 0 8px; }
+.pabx-channel-queue-metrics { grid-column: 1 / -1; margin: 4px 0; }
+.pabx-channel-queue-metrics > div { -webkit-flex: 1; flex: 1; min-width: 0; text-align: center; border-right: 1px solid #c8dceb; border-color: var(--workspace-line); }
+.pabx-channel-queue-metrics > div:last-child { border-right: 0; }
+.pabx-channel-queue-metrics dt { font-size: 10px; }
+.pabx-channel-queue-metrics dd { margin: 0; min-height: 1.2em; font-size: 16px; font-weight: 700; }
+.pabx-hoya-roster-wrap, .pabx-layout .pabx-overview-table { overflow: auto; max-height: 390px; }
+.pabx-hoya-roster-wrap thead th, .pabx-layout .pabx-overview-table thead th { position: sticky; top: 0; z-index: 1; }
+.pabx-layout .pabx-overview-table .pabx-hoya-team-table,
+.pabx-layout .pabx-hoya-roster-wrap .pabx-hoya-team-table { width: 100%; min-width: 570px; table-layout: fixed; }
+.pabx-layout .pabx-overview-table .pabx-hoya-team-table thead tr th,
+.pabx-layout .pabx-overview-table .pabx-hoya-team-table tbody tr td,
+.pabx-layout .pabx-hoya-roster-wrap .pabx-hoya-team-table thead tr th { width: auto; }
+.pabx-hoya-team-table .pabx-team-person { width: 23%; }
+.pabx-hoya-team-table .pabx-team-queue { width: 22%; }
+.pabx-hoya-team-table .pabx-team-state { width: 15%; }
+.pabx-layout .pabx-hoya-team-table thead tr th {
+  padding: 5px 4px; font-size: 11px; line-height: 1.2; white-space: normal; word-wrap: normal; overflow-wrap: normal;
+}
+.pabx-management .tv-panel { margin-bottom: 8px; }
+.pabx-management-metrics { margin: 4px -3px; }
+.pabx-management-metrics > div {
+  -webkit-flex: 1 0 130px; flex: 1 0 130px;
+  padding: 5px 8px; margin: 3px; border: 1px solid #c8dceb; border-color: var(--workspace-line);
+  border-radius: 4px; background: #f3f8fc; background: var(--workspace-row);
+}
+.pabx-management-metrics dt { font-size: 12px; }
+.pabx-management-metrics dd { margin: 2px 0 0; min-height: 22px; font-size: 18px; font-weight: 700; }
+.pabx-management-narrow { min-width: 0; }
+
 @media (max-width: 1200px) {
   .pabx-layout.pabx-screen-tv .pabx-workspace-tabs a { font-size: 12px; padding-right: 7px; padding-left: 7px; }
   .pabx-screen-tv .pabx-tab-icon { min-width: 13px; margin-right: 4px; }
 }
 
 @media (max-width: 760px) {
+  .pabx-channel-current, .pabx-channel-period { width: 100%; }
+  .pabx-channel-card strong { font-size: 17px; }
   .pabx-layout .tvo-team, .pabx-layout .tvo-queues { width: 100%; }
   .pabx-layout .pabx-workspace-tabs a { font-size: 12px; padding-right: 7px; padding-left: 7px; }
   .pabx-layout .pabx-masthead h1 { font-size: 17px; }

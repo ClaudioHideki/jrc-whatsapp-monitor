@@ -1,0 +1,53 @@
+{% from '_pabx_indicator_cells.html' import indicator %}
+{% if management %}
+<div class="pabx-management" aria-label="Indicadores do HOYA">
+  {% for title, rows in management %}
+  <section class="tv-panel" aria-label="{{ title }}">
+    <h2>{{ title }}</h2>
+    <dl class="pabx-management-metrics">
+      {% for label, value in rows %}<div><dt>{{ label }}</dt><dd>{{ indicator(value) }}</dd></div>{% endfor %}
+    </dl>
+  </section>
+  {% endfor %}
+  <section class="tv-panel" aria-labelledby="management-channels">
+    <h2 id="management-channels">Distribuição e tempos por canal</h2>
+    <div class="tv-table-wrap" tabindex="0" aria-label="Distribuição e tempos por canal">
+      <table class="tv-table">
+        <thead><tr><th scope="col">Canal</th><th scope="col">Registros no período</th><th scope="col">Tempo de fala</th><th scope="col">Fila média informada</th><th scope="col">Média de fala + pós</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Voz</th><td>{{ indicator(management_report.get('records_today')) }}</td>
+            <td>{{ indicator(management_report.get('talk_total'), format_metric, true) }}</td>
+            <td>{{ indicator(management_report.get('average_wait'), format_metric, true) }}</td><td>{{ indicator(none) }}</td></tr>
+          <tr><th scope="row">WhatsApp / Chat</th>{% for field in range(4) %}<td>{{ indicator(none) }}</td>{% endfor %}</tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="tv-panel" aria-labelledby="management-campaigns">
+    <h2 id="management-campaigns">Volume por campanha</h2>
+    <table class="tv-table pabx-management-narrow">
+      <thead><tr><th scope="col">Campanha</th><th scope="col">Registros</th><th scope="col">Usuários</th></tr></thead>
+      <tbody><tr>{% for field in range(3) %}<td>{{ indicator(none) }}</td>{% endfor %}</tr></tbody>
+    </table>
+  </section>
+  <section class="tv-panel" aria-labelledby="management-sla">
+    <h2 id="management-sla">Proporção no alvo por fila</h2>
+    <div class="tv-table-wrap" tabindex="0" aria-label="Proporção no alvo por fila">
+      <table class="tv-table">
+        <thead><tr><th scope="col">Fila</th><th scope="col">Dentro do alvo</th><th scope="col">Atendidas na base</th><th scope="col">Alvo</th><th scope="col">Meta</th><th scope="col">SLA</th><th scope="col">Situação</th></tr></thead>
+        <tbody>
+          {% for queue in management_queues %}<tr><th scope="row">{{ queue.name }}</th>{% for field in range(6) %}<td>{{ indicator(none) }}</td>{% endfor %}</tr>
+          {% else %}<tr>{% for field in range(7) %}<td>{{ indicator(none) }}</td>{% endfor %}</tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="tv-panel" aria-labelledby="management-pause-reasons">
+    <h2 id="management-pause-reasons">Pausas por motivo</h2>
+    <table class="tv-table pabx-management-narrow">
+      <thead><tr><th scope="col">Motivo</th><th scope="col">Intervalos por endpoint</th><th scope="col">Duração</th></tr></thead>
+      <tbody><tr>{% for field in range(3) %}<td>{{ indicator(none) }}</td>{% endfor %}</tr></tbody>
+    </table>
+  </section>
+</div>
+{% endif %}

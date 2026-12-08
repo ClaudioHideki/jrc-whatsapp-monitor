@@ -6,7 +6,7 @@ export function count(value) {
 export function filteredRows(rows, search, state, stateOf) {
   const term = search.trim().toLocaleLowerCase("pt-BR");
   return rows.filter(row =>
-    (!state || stateOf(row) === state) &&
+    (!state || (state === "connected" ? row.registered === true : stateOf(row) === state)) &&
     (!term || [row.name, row.extension].some(value => String(value ?? "").toLocaleLowerCase("pt-BR").includes(term)))
   );
 }

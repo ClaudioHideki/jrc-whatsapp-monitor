@@ -1,0 +1,27 @@
+{% from '_pabx_indicator_cells.html' import indicator %}
+{% macro queue_fields(waiting=none) %}
+<dl class="pabx-channel-queue-metrics">
+  {% for key, title, val in [('waiting', 'Em fila', waiting), ('handling', 'Em atendimento', none),
+                              ('sla', 'SLA', none), ('target', 'Alvo', none)] %}
+  <div><dt>{{ title }}</dt><dd data-hoya-queue="{{ key }}">{{ indicator(val) }}</dd></div>
+  {% endfor %}
+</dl>
+{% endmacro %}
+{% macro channel_metrics(groups) %}
+<section class="pabx-channel-overview" aria-label="Indicadores por canal">
+  {% for group in groups %}
+  <div class="pabx-channel-group {{ 'pabx-channel-current' if group.live else 'pabx-channel-period' }}" data-hoya-channel="{{ group.mode }}" data-hoya-window="{{ 'live' if group.live else 'period' }}">
+    <h3>{{ group.channel }} <span>· {{ group.title }}</span></h3>
+    <div class="pabx-channel-cards">
+      {% for card in group.cards %}
+      <article class="pabx-channel-card pabx-channel-{{ card.tone }}"{% if card.source == 'waiting' and card.value is not none %} data-hoya-waiting="{{ 'zero' if card.value == '0' else 'positive' }}"{% endif %}>
+        <h4>{{ card.label }}</h4>
+        <strong data-hoya-indicator="{{ card.key }}"{% if card.source %} data-hoya-source="{{ card.source }}"{% endif %}{% if card.duration %} data-hoya-duration="true"{% endif %}{% if card.value is none %} aria-label="Sem dado confirmado"{% endif %}>{{ '' if card.value is none else card.value }}</strong>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+<p class="pabx-channel-note">Indicadores do período mostram o dia atual em Brasília. Campos em branco aguardam dados confirmados.</p>
+{% endmacro %}

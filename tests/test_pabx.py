@@ -287,6 +287,21 @@ class ClientTests(unittest.TestCase):
 
 
 class MonitorTests(unittest.TestCase):
+    def test_queue_waiting_report_reuses_confirmed_scope_and_zero(self):
+        provider = PerformanceProvider()
+        provider.waiting_calls = 0
+        monitor = PABXMonitor(PABXClient(CONFIG, provider))
+        monitor._collect()
+        queues = monitor.snapshot()["data"]["queues"]
+        provider.calls.clear()
+        with patch("pabx_monitor.threading.Thread") as thread:
+            thread.return_value.start.side_effect = lambda: thread.call_args.kwargs["target"]()
+            self.assertEqual(monitor.queue_waiting_report(queues, ("foreign",)), {})
+            self.assertEqual(monitor.queue_waiting_report(queues), {})
+            self.assertEqual(monitor.queue_waiting_report(queues, (QUEUE["name"],))["waiting"], 0)
+        self.assertEqual(len(provider.calls), 1)
+        self.assertTrue(provider.calls[0][1].endswith("/dashboard-queue/search"))
+
     def test_recording_filename_uses_cdr_time_and_only_registered_extension_identifiers(self):
         scoped = {"demo-101": "101", "demo-102": "102", "101": "101", "102": "102"}
         outbound = {
@@ -510,7 +525,9 @@ class RouteTests(unittest.TestCase):
         monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
         monitor._collect()
         self.provider.calls.clear()
-        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
+        with (patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)),
+              patch.object(monitor, "tv_overview_report", return_value={"records_today": 3}),
+              patch.object(monitor, "queue_waiting_report", return_value={"waiting": 2})):
             for query, label in (
                 ("graficos", b"Estado dos ramais"),
                 ("atendente&ramal=101", b"Ana Teste"),
@@ -742,11 +759,11 @@ class RouteTests(unittest.TestCase):
         self.sign_in()
         monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
         monitor._collect()
-        report = {"received_today": 5, "answered_today": 5,
+        report = {"received_today": 5, "answered_today": 5, "records_today": 6, "records_by_extension": {"101": 2},
                   "received_hours": [0] * 24, "abandoned": None, "average_wait": None}
-        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)), patch.object(
-            monitor, "tv_overview_report", return_value=report
-        ) as reports:
+        with (patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)),
+              patch.object(monitor, "tv_overview_report", return_value=report) as reports,
+              patch.object(monitor, "queue_waiting_report", return_value={"waiting": 0}) as waiting):
             result = self.client.get(path)
             self.assertEqual(result.status_code, 200)
             self.assertEqual(result.headers["Cache-Control"], "no-store")
@@ -763,6 +780,10 @@ class RouteTests(unittest.TestCase):
             self.assertIn(b'data-overview-metric="received_today"', result.data)
             self.assertIn(b'data-overview-metric="abandoned"', result.data)
             self.assertEqual(result.data.count(b'data-overview-metric='), 9)
+            self.assertEqual(result.data.count(b'data-hoya-indicator='), 16)
+            self.assertIn(b'data-hoya-indicator="waiting" data-hoya-source="waiting">0', result.data)
+            self.assertIn(b'data-hoya-indicator="records" data-hoya-source="records_today">6', result.data)
+            self.assertIn(b'data-hoya-indicator="waiting" aria-label="Sem dado confirmado"></strong>', result.data)
             self.assertIn(b'Registros recebidos por', result.data)
             self.assertNotIn(PROFILE.password.encode(), result.data)
             self.assertNotIn(b'private.wav', result.data)
@@ -774,6 +795,7 @@ class RouteTests(unittest.TestCase):
             self.assertIn(b'name="fila" value="demo-fila"', scoped.data)
             self.assertEqual(reports.call_args.args[1], ("demo-fila",))
             reports.reset_mock()
+            waiting.reset_mock()
             editing = self.client.get(path + "&filtros=1")
             self.assertNotIn(b'http-equiv="refresh"', editing.data)
             self.assertIn(b'type="checkbox" name="fila"', editing.data)
@@ -781,6 +803,7 @@ class RouteTests(unittest.TestCase):
             self.assertNotIn(b'data-overview-ramal=', invalid.data)
             self.assertNotIn(b'data-overview-queue=', invalid.data)
             reports.assert_not_called()
+            waiting.assert_not_called()
             with patch.object(monitor, "snapshot", return_value=dict(monitor.snapshot(), stale=True)):
                 stale = self.client.get(path)
                 self.assertNotIn(b'data-overview-ramal=', stale.data)

@@ -20,9 +20,9 @@ from imageio_ffmpeg import get_ffmpeg_exe
 
 from pabx import PABXError
 from pabx_callbacks import BRAZIL_TIME
-from pabx_queue_metrics import waiting_metrics, daily_metrics
+from pabx_queue_metrics import daily_metrics
 from pabx_store import PABXProfile, PABXService
-from tv_views import paginate, performance_live_context, tv_metric_value, tv_overview_context
+from tv_views import hoya_management, hoya_overview_groups, paginate, performance_live_context, tv_metric_value, tv_overview_context
 
 
 ERROR_STATUS = {
@@ -382,6 +382,7 @@ def register_pabx(app, login_required, login_user, login_password):
             http_mode=profile.url.startswith("http://"), revision=revision,
             history_people=people, selected_extension=extension if extension in people else "",
             csrf=session.setdefault("pabx_csrf", secrets.token_hex(32)),
+            hoya_groups=hoya_overview_groups(),
         )
 
     @routes.route("/monitoramento-pabx/configuracao", methods=["GET", "POST"])
@@ -495,6 +496,7 @@ def register_pabx(app, login_required, login_user, login_password):
                     "pabx.html", tv_overview=True, revision=snapshot["revision"],
                     cdr_enabled=bool(monitor and monitor.client.config.cdr_customer),
                     http_mode=profile.url.startswith("http://"),
+                    hoya_groups=hoya_overview_groups(),
                 )
             # Smart TVs use the complete server-rendered overview by default.
             # The old /tv/pabx roster remains accessible via the Ramais tab.
@@ -510,9 +512,11 @@ def register_pabx(app, login_required, login_user, login_password):
             known = {q["code"] for q in data.get("queues", [])}
             report = monitor.tv_overview_report(data.get("queues", []), selected) if (
                 live and monitor and set(selected) <= known and not editing) else {}
+            waiting = monitor.queue_waiting_report(data.get("queues", []), selected) if (
+                live and monitor and set(selected) <= known and not editing) else {}
             if service and service.current()[2] is not monitor:
-                live, report = False, {}
-            context = tv_overview_context(data, selected, search, state, report, live)
+                live, report, waiting = False, {}, {}
+            context = tv_overview_context(data, selected, search, state, report, live, waiting)
             from urllib.parse import urlencode
             def overview_url(**changes):
                 params = {"visao": "geral", "fila": selected, "busca": search,
@@ -555,12 +559,31 @@ def register_pabx(app, login_required, login_user, login_password):
                 for member in queue["members"]:
                     pauses[member["paused"]].append((queue["name"], member))
         _, _, monitor = service.current() if service else (None, 0, None)
+        management = None
+        live = snapshot["state"] == "connected" and not snapshot["stale"]
+        report, waiting = {}, {}
+        if view == "graficos":
+            report = monitor.tv_overview_report(queues) if monitor and live else {}
+            waiting = monitor.queue_waiting_report(queues) if monitor and live else {}
+        elif view == "atendente" and selected_extension in people and monitor and live:
+            report = monitor.tv_overview_report(queues, collect_now=False)
+        elif view == "filas" and len(queues) == 1 and monitor and live:
+            waiting = monitor.queue_waiting_report(queues)
+        if monitor and service.current()[2] is not monitor:
+            live, report, waiting = False, {}, {}
+        if view == "graficos":
+            management = hoya_management(report, waiting, len(queues) if live else None)
         return render_template(
             "pabx_operation.html" if site else "tv.html", mode="site" if site else "pabx",
             refresh=15, indicators=data.get("indicators", {}),
             snapshot=snapshot, queues=queues, view=view, states=TV_EXTENSION_STATES, filters=filters,
             extensions=extensions, people=people, selected_extension=selected_extension,
             attendant=people.get(selected_extension), pauses=pauses,
+            management=management, management_queues=queues if management is not None and live else [],
+            management_report=report if management is not None else {},
+            format_metric=tv_metric_value,
+            attendant_records=(report.get("records_by_extension") or {}).get(selected_extension),
+            queue_waiting=waiting.get("waiting"),
             cdr_enabled=bool(monitor and monitor.client.config.cdr_customer),
             connection=states.get(snapshot["state"]) or ADMIN_MESSAGES.get(snapshot["state"], "Falha ao consultar o PABX."),
             updated=datetime.fromisoformat(snapshot["last_success"]) if snapshot["last_success"] else None,
@@ -709,7 +732,7 @@ def register_pabx(app, login_required, login_user, login_password):
         if not set(codes) <= known:
             raise PABXError("filters")
         # No unverified queue identifiers, no raw provider payload, no mutation.
-        result = waiting_metrics(monitor.client, queues, codes) if kind == "live" else daily_metrics(monitor.client, queues, codes)
+        result = monitor.queue_waiting_report(queues, codes) if kind == "live" else daily_metrics(monitor.client, queues, codes)
         after = monitor.snapshot()
         if service.current()[2] is not monitor or after["state"] != "connected" or after["stale"]:
             raise PABXError("config_changed")

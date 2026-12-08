@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 from pabx import PABXError, nonnegative_int, object_rows, pages
 from pabx_callbacks import callback_candidates, queues_by_call
-from pabx_queue_metrics import confirmed_queues, daily_metrics, detailed_queue_rows, duration_seconds, performance_report
+from pabx_queue_metrics import confirmed_queues, daily_metrics, detailed_queue_rows, duration_seconds, performance_report, waiting_metrics
 from tv_views import summarize_tv_cdr
 
 
@@ -438,6 +438,8 @@ class PABXMonitor:
         self._tv_report_lock = threading.Lock()
         self._tv_report_cache = {}
         self._tv_report_running = False
+        self._waiting_cache = {}
+        self._waiting_running = False
 
     def _collect(self):
         with self._state_lock:
@@ -506,7 +508,41 @@ class PABXMonitor:
         finally:
             self._performance_lock.release()
 
-    def tv_overview_report(self, queues, selected=()):
+    def queue_waiting_report(self, queues, selected=()):
+        scope = confirmed_queues(queues, selected)
+        state = self.snapshot()
+        if scope is None or self._stop.is_set() or state["state"] != "connected" or state["stale"]:
+            return {}
+        fingerprint = tuple(sorted((q["code"], q["provider_id"]) for q in scope))
+        now = time.monotonic()
+        with self._tv_report_lock:
+            cached = self._waiting_cache.get(fingerprint)
+            previous = cached[1] if cached and now - cached[0] < 45 else {}
+            if self._waiting_running or (cached and now - cached[0] < 15):
+                return previous
+            self._waiting_running = True
+
+        def collect():
+            result = {}
+            try:
+                result = waiting_metrics(self.client, queues, selected, time.monotonic() + 8)
+            finally:
+                current = self.snapshot()
+                with self._tv_report_lock:
+                    self._waiting_running = False
+                    if not self._stop.is_set() and current["state"] == "connected" and not current["stale"]:
+                        if fingerprint not in self._waiting_cache and len(self._waiting_cache) >= 8:
+                            self._waiting_cache.pop(next(iter(self._waiting_cache)))
+                        self._waiting_cache[fingerprint] = (time.monotonic(), result)
+
+        try:
+            threading.Thread(target=collect, name="pabx-waiting-report", daemon=True).start()
+        except RuntimeError:
+            with self._tv_report_lock:
+                self._waiting_running = False
+        return previous
+
+    def tv_overview_report(self, queues, selected=(), *, collect_now=True):
         """Serve a bounded, account-local summary without blocking the TV or replacing
         the recording cache used by the interactive CDR history."""
         day = datetime.now(timezone(timedelta(hours=-3))).date()
@@ -522,7 +558,7 @@ class PABXMonitor:
             if cached and now < cached[0]:
                 return cached[1]
             # Never expose a previous day, scope, or expired result.
-            if self._tv_report_running:
+            if not collect_now or self._tv_report_running:
                 return {}
             self._tv_report_running = True
 
@@ -533,8 +569,10 @@ class PABXMonitor:
                 if not codes and self.client.config.cdr_customer:
                     if self._history_lock.acquire(blocking=False):
                         try:
+                            with self._state_lock:
+                                extensions = self._recording_extensions.copy()
                             rows, _ = cdr_data(self.client, day, day, self._stop,
-                                               self._recording_key, {})
+                                               self._recording_key, extensions)
                             report.update(summarize_tv_cdr(rows))
                         except PABXError:
                             failed = True
