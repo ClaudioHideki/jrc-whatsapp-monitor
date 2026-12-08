@@ -1,3 +1,4 @@
+{% from '_tv_components.html' import pabx_sections %}
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -5,26 +6,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if not editing %}<meta http-equiv="refresh" content="15">{% endif %}
   <title>JRC | Monitoramento de telefonia</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261201-7') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261202-cores') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261208') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261208') }}">
 </head>
 <body class="tv tv-overview tv-theme-{{ theme }}" data-tv-overview-version="20261201-7">
 <header class="tvo-header">
   <div class="tvo-brand"><img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" alt="JRC"><h1>JRC | Monitoramento de telefonia</h1></div>
-  <div class="tvo-header-actions"><span>Última coleta válida <strong>{{ local_time }}</strong><small>TV / CDR 20261201-7 · Compatível</small></span>
+  <div class="tvo-header-actions"><span>Última coleta válida <strong>{{ local_time }}</strong></span>
     <a href="{{ url_for('pabx.page') }}">Painel completo</a>
     <a href="{{ overview_url(tema='claro' if theme == 'dark' else 'escuro') }}">{{ 'Claro' if theme == 'dark' else 'Escuro' }}</a>
   </div>
 </header>
 <main class="tvo-main">
   {% if not overview.live %}<p class="tvo-warning" role="status">{{ connection }}{% if snapshot.stale %} Dados desatualizados; aguardando coleta válida.{% endif %}</p>{% endif %}
-  <nav class="tvo-nav" aria-label="Seções do modo TV">
-    <a href="{{ overview_url() }}" aria-current="page">Visão geral</a>
-    <a href="{{ url_for('pabx.tv', visao='ramais') }}">Equipe</a>
-    <a href="{{ url_for('pabx.tv', visao='filas') }}">Filas</a>
-    <a href="{{ url_for('pabx.tv_history') }}">Histórico CDR</a>
-    <a href="{{ url_for('pabx.tv', visao='graficos') }}">Indicadores e gráficos</a>
-  </nav>
+  {{ pabx_sections('geral', 'tvo-nav', overview_url()) }}
   <form method="get" action="{{ url_for('pabx.tv') }}" class="tvo-filters">
     <input type="hidden" name="visao" value="geral">
     <input type="hidden" name="status" value="{{ overview.state }}">
@@ -59,7 +54,11 @@
       </div>
       <table class="tvo-roster"><thead><tr><th scope="col">Ramal / pessoa</th><th scope="col">Filas</th><th scope="col">Situação</th></tr></thead>
         <tbody>{% for row in overview.roster %}
-          <tr data-overview-ramal="{{ row.extension }}"><td><span class="tvo-ramal">{{ row.extension or '—' }}</span> <span class="tvo-name">{{ row.name or 'Nome não informado' }}</span></td>
+          <tr data-overview-ramal="{{ row.extension }}"><td>
+            {% if row.extension in people %}<a class="tvo-person-link" href="{{ url_for('pabx.tv', visao='atendente', ramal=row.extension) }}">{% endif %}
+            <span class="tvo-ramal">{{ row.extension or '—' }}</span> <span class="tvo-name">{{ row.name or 'Nome não informado' }}</span>
+            {% if row.extension in people %}</a>{% endif %}
+            </td>
             <td title="{{ row.queues|map(attribute='name')|join(', ') }}">{{ row.queue_label or '—' }}</td>
             <td><span class="tvo-badge tvo-tone-{{ row.display_state[1] }}">{{ row.display_state[0] }}</span></td></tr>
         {% else %}<tr><td colspan="3">{{ 'Nenhum ramal para os filtros.' if overview.live else 'Aguardando coleta válida.' }}</td></tr>{% endfor %}</tbody>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}
   <title>{{ 'PABX' if mode == 'pabx' else 'WhatsApp' }} | JRC Modo TV</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261201-7') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261208') }}">
 </head>
 <body class="tv">
   <header class="tv-header">
@@ -20,19 +20,16 @@
     </nav>
   </header>
   <main class="tv-main">
+    {% if mode == 'pabx' %}
+    {% from '_tv_components.html' import pabx_sections %}
+    {{ pabx_sections(view, 'tv-nav tv-sections') }}
+    {% else %}
     <nav class="tv-nav tv-sections" aria-label="Seções do monitoramento">
-      {% if mode == 'pabx' %}
-      <a href="{{ url_for('pabx.tv', visao='geral') }}">Visão geral</a>
-      <a href="{{ url_for('pabx.tv') }}" {% if view == 'ramais' %}aria-current="page"{% endif %}>Ramais</a>
-      <a href="{{ url_for('pabx.tv', visao='graficos') }}" {% if view == 'graficos' %}aria-current="page"{% endif %}>Indicadores e gráficos</a>
-      <a href="{{ url_for('pabx.tv', visao='filas') }}" {% if view == 'filas' %}aria-current="page"{% endif %}>Filas</a>
-      <a href="{{ url_for('pabx.tv_history') }}" {% if view == 'historico' %}aria-current="page"{% endif %}>Histórico CDR</a>
-      {% else %}
       <a href="{{ url_for('whatsapp_tv') }}" {% if view == 'resumo' %}aria-current="page"{% endif %}>Resumo</a>
       <a href="{{ url_for('whatsapp_tv', visao='instancias') }}" {% if view == 'instancias' %}aria-current="page"{% endif %}>Todas as instâncias</a>
       <a href="{{ url_for('whatsapp_tv', visao='apis') }}" {% if view == 'apis' %}aria-current="page"{% endif %}>Todas as APIs</a>
-      {% endif %}
     </nav>
+    {% endif %}
     {% block content %}
     <div class="tv-meta">
       {% if mode == 'pabx' %}

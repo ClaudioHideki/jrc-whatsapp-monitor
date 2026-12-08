@@ -1,4 +1,5 @@
 {% from '_tv_components.html' import bars %}
+{% set pause_states = {true: ('Pausado', 'warn'), false: ('Não pausado', 'good'), none: ('Pausa não informada', 'neutral')} %}
 {% if view == 'ramais' %}
 <section class="tv-panel tv-roster" aria-labelledby="tv-extension-title">
   <h2 id="tv-extension-title">Disponibilidade dos ramais <span class="tv-muted">{{ extensions|length if snapshot.data else '' }}</span></h2>
@@ -22,7 +23,9 @@
         <span class="tv-extension-number">{{ row.extension or '—' }}</span>
         <span class="tv-extension-state tv-{{ tone }}" title="{{ state_label }}">{{ state_label }}</span>
       </div>
+      {% if row.extension in people %}<a class="tv-extension-link" href="{{ url_for('pabx.tv', visao='atendente', ramal=row.extension) }}" aria-label="Ver ramal {{ row.extension }}{% if row.name %}, {{ row.name }}{% endif %}">{% endif %}
       <strong class="tv-extension-name" title="{{ row.name or 'Nome não informado' }}">{{ row.name or 'Nome não informado' }}</strong>
+      {% if row.extension in people %}</a>{% endif %}
       {% if row.queues %}
       <span class="tv-extension-queue" title="{{ row.queues|map(attribute='name')|join(' · ') }}">{{ row.queues[0].name }}{% if row.queues|length > 1 %} +{{ row.queues|length - 1 }}{% endif %}</span>
       {% endif %}
@@ -30,6 +33,67 @@
     {% endfor %}
   </ul>
   {% else %}<p>{{ 'Nenhum ramal encontrado.' if snapshot.data else 'Aguardando dados de ramais.' }}</p>{% endif %}
+</section>
+{% elif view == 'atendente' %}
+<section class="tv-panel" aria-labelledby="tv-attendant-title">
+  <h2 id="tv-attendant-title">Atendente</h2>
+  {% if people %}
+  <form class="tv-filter-form" method="get" action="{{ url_for('pabx.tv') }}">
+    <input type="hidden" name="visao" value="atendente">
+    <label>Ramal e nome <select name="ramal" required>
+      <option value="">Selecione um ramal</option>
+      {% for number, person in people.items() %}
+      <option value="{{ number }}"{% if selected_extension == number %} selected{% endif %}>{{ number }}{% if person.name %} · {{ person.name }}{% endif %}</option>
+      {% endfor %}
+    </select></label>
+    <button type="submit">Ver atendente</button>
+  </form>
+  {% endif %}
+  {% if attendant %}
+  {% set state, tone = states.get('in_call' if attendant.in_call else attendant.status, states.unknown) %}
+  <div class="tv-attendant-heading">
+    <h3><span>Ramal {{ attendant.extension }}</span>{{ attendant.name or 'Nome não informado' }}</h3>
+    <span class="tv-status-badge tv-status-{{ tone }}">{{ state }}</span>
+  </div>
+  <p>{{ 'Registrado' if attendant.registered is true else 'Não registrado' if attendant.registered is false else 'Registro não informado' }}</p>
+  <h4>Filas do atendente</h4>
+  <ul class="tv-list">
+    {% for queue in attendant.queues %}
+    {% set pause, tone = pause_states[queue.paused] %}
+    <li><strong>{{ queue.name }}</strong><span class="tv-status-badge tv-status-{{ tone }}">{{ pause }}</span></li>
+    {% else %}<li>Nenhuma fila informada para este ramal.</li>{% endfor %}
+  </ul>
+  {% if cdr_enabled %}<p><a class="tv-action-link" href="{{ url_for('pabx.tv_history', extension=attendant.extension) }}">Abrir histórico deste ramal</a></p>{% endif %}
+  {% elif selected_extension %}<p>O ramal selecionado não está disponível no cadastro atual.</p>
+  {% elif not people %}<p>Aguardando ramais identificados na coleta atual.</p>
+  {% endif %}
+</section>
+{% elif view == 'pausas' %}
+<section class="tv-panel" aria-labelledby="tv-pause-title">
+  <h2 id="tv-pause-title">Pausas por fila</h2>
+  {% if pauses is not none %}
+  <p>Estado na última coleta. Um atendente pode aparecer em mais de uma fila.</p>
+  {% set has_members = pauses[true] or pauses[false] or pauses[none] %}
+  <dl class="tv-pause-summary">
+    {% for key, label in [(true, 'Pausados'), (false, 'Não pausados'), (none, 'Pausa não informada')] %}
+    <div class="tv-status-badge tv-status-{{ pause_states[key][1] }}"><dt>{{ label }}</dt><dd>{{ pauses[key]|length if has_members else '—' }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% if pauses[true] %}
+  <ul class="tv-list">
+    {% for queue, member in pauses[true] %}
+    <li>
+      <div class="tv-identity">
+        <strong>{% if member.extension in people %}<a href="{{ url_for('pabx.tv', visao='atendente', ramal=member.extension) }}">{% endif %}{{ member.name or 'Membro não identificado' }}{% if member.extension in people %}</a>{% endif %}</strong>
+        <span>{% if member.extension %}Ramal {{ member.extension }} · {% endif %}{{ queue }}</span>
+      </div>
+      <span class="tv-status-badge tv-status-warn">Pausado</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif has_members %}<p>Nenhum vínculo foi informado como pausado.</p>
+  {% else %}<p>Nenhum vínculo entre atendentes e filas foi informado.</p>{% endif %}
+  {% else %}<p>Aguardando coleta válida para exibir as pausas.</p>{% endif %}
 </section>
 {% elif view == 'graficos' %}
 {% set cards = [('total', 'Ramais', 'blue'), ('queues', 'Filas', 'blue'), ('active_calls', 'Chamadas ativas', 'blue'),
@@ -72,8 +136,8 @@
       {% for member in queue.members %}
       {% set state, tone = states.get('in_call' if member.in_call else member.status, states.unknown) %}
       <li>
-        <div class="tv-identity"><strong>{{ member.name or 'Nome não informado' }}</strong><span>Ramal {{ member.extension or 'não informado' }}</span></div>
-        <span class="tv-{{ tone }}">{{ state }} · {{ 'Pausa não informada' if member.paused is none else 'Pausado' if member.paused else 'Não pausado' }}</span>
+        <div class="tv-identity"><strong>{% if member.extension in people %}<a href="{{ url_for('pabx.tv', visao='atendente', ramal=member.extension) }}">{% endif %}{{ member.name or 'Nome não informado' }}{% if member.extension in people %}</a>{% endif %}</strong><span>Ramal {{ member.extension or 'não informado' }}</span></div>
+        <span class="tv-{{ tone }}">{{ state }} · {{ pause_states[member.paused][0] }}</span>
       </li>
       {% endfor %}
     </ul>

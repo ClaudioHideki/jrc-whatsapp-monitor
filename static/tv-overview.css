@@ -1,12 +1,12 @@
 /* Compatible TV overview. No CSS grid, variables, color-mix, clamp or JavaScript. */
-.tv-overview { background:#eaf2f8; color:#13283e; font:14px/1.25 Arial,sans-serif; }
+.tv-overview { background:#fff; color:#13283e; font:14px/1.25 Arial,sans-serif; }
 .tv-overview * { box-sizing:border-box; }
 .tvo-header { display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;background:#0d2851;background:linear-gradient(105deg,#0d2851,#164d77);color:#fff;padding:7px 14px; }
 .tvo-brand,.tvo-header-actions { display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center; }
 .tvo-brand img { width:70px;margin-right:12px;border-radius:5px; }
 .tv-overview .tvo-brand h1 { font-size:21px; margin:0; }
 .tvo-header-actions>span { font-size:11px;margin-right:12px; }
-.tvo-header-actions strong,.tvo-header-actions small { display:block; }
+.tvo-header-actions strong { display:block; }
 .tvo-header-actions a { color:white;text-decoration:none;border:1px solid #577194;border-radius:6px;padding:7px 9px;margin-left:5px;white-space:nowrap; }
 .tvo-main { padding:7px 12px 12px; }
 .tvo-nav { background:#fff;border-radius:6px;margin-bottom:5px;padding:2px 5px; }
@@ -37,8 +37,8 @@
 .tvo-columns { display:table;width:100%;table-layout:fixed;border-spacing:5px 0; }
 .tvo-panel { background:#fff;border:1px solid #cbd9e6;border-radius:7px;padding:6px 9px; }
 .tvo-columns>.tvo-panel { display:table-cell;vertical-align:top; }
-.tvo-team { width:53%; }
-.tvo-queues { width:47%; }
+.tvo-team { width:58%; }
+.tvo-queues { width:42%; }
 .tvo-section-heading { display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between; }
 .tvo-panel h2 { margin:0 0 5px;font-size:17px;line-height:1.2; }
 .tvo-quick { margin-bottom:4px; }
@@ -48,10 +48,14 @@
 .tvo-roster { width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-size:12px; }
 .tvo-roster th { background:#dceafb;color:#163d73; }
 .tvo-roster tbody tr:nth-child(even) { background:#f2f7fd; }
-.tvo-roster th:first-child { width:43%; }.tvo-roster th:nth-child(2) { width:35%; }.tvo-roster th:nth-child(3) { width:22%; }
+.tvo-roster th:first-child { width:46%; }.tvo-roster th:nth-child(2) { width:30%; }.tvo-roster th:nth-child(3) { width:24%; }
 .tvo-roster th,.tvo-roster td { padding:3px 5px;border-bottom:1px solid #dae3ed;vertical-align:middle;word-wrap:break-word; }
 .tvo-ramal { display:inline-block;min-width:4ch;color:#53697b;font-weight:normal;white-space:nowrap; }
 .tvo-name { font-weight:normal; }
+.tvo-roster .tvo-name { font-weight:bold; }
+.tvo-roster .tvo-ramal { font-weight:bold; color:#1b456f; }
+.tvo-person-link { display:inline-block; color:inherit; text-decoration:underline; }
+.tvo-person-link:focus, .tvo-nav a:focus { outline:2px solid #3074cd; outline-offset:2px; }
 .tvo-badge { display:inline-block;font-size:10px;line-height:1.15;padding:2px 6px;border-radius:12px;font-weight:bold;vertical-align:middle;white-space:normal;word-wrap:break-word; }
 .tvo-tone-good.tvo-badge { color:#0e5537;background:#caefdb; }
 .tvo-tone-blue.tvo-badge { color:#123f78;background:#d4e7ff; }
@@ -84,6 +88,7 @@
 .tv-theme-dark .tvo-roster td,.tv-theme-dark .tvo-roster th,.tv-theme-dark .tvo-queue,.tv-theme-dark .tvo-queue li { border-color:#40546a; }
 .tv-theme-dark .tvo-nav a,.tv-theme-dark .tvo-quick a span { color:#a5c9ff; }
 .tv-theme-dark .tvo-note,.tv-theme-dark .tvo-ramal,.tv-theme-dark .tvo-queue-heading>span,.tv-theme-dark .tvo-bar-number,.tv-theme-dark .tvo-chart small { color:#bccadd; }
+.tv-theme-dark .tvo-roster .tvo-ramal { color:#c0dfff; }
 .tv-theme-dark .tvo-filter-buttons button { background:#a5c9ff;border-color:#a5c9ff;color:#102c51; }
 .tv-theme-dark .tvo-metric.tvo-tone-blue { background:#1c3b61;border-color:#3e6085;border-left-color:#75b0ff;color:#c5ddff; }
 .tv-theme-dark .tvo-metric.tvo-tone-good { background:#173f35;border-color:#2f6554;border-left-color:#62d4a5;color:#bcf3d9; }

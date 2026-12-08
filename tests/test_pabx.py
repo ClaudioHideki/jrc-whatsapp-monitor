@@ -460,6 +460,42 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(snapshot.json["revision"], 1)
         self.assertNotIn("calls", snapshot.json["data"])
 
+    def test_tv_attendant_and_pauses_use_scoped_snapshots_and_prefill_history(self):
+        url = "/tv/pabx?visao=atendente&ramal=101"
+        self.assertEqual(self.client.get(url).location, "/login?tv=pabx")
+        self.sign_in("viewer")
+        self.assertEqual(self.client.get(url).location, "/dashboard")
+        self.assertEqual(self.client.get("/tv/pabx?visao=pausas").location, "/dashboard")
+        self.sign_in()
+        monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
+        self.provider.extensions_in_call = ["demo-101"]
+        monitor._collect()
+        snapshot = monitor.snapshot()
+        snapshot["data"]["queues"][0]["members"][1]["paused"] = None
+        self.provider.calls.clear()
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
+            with patch.object(monitor, "snapshot", return_value=snapshot):
+                attendant = self.client.get(url)
+                pauses = self.client.get("/tv/pabx?visao=pausas")
+                history = self.client.get("/tv/pabx/historico?extension=101")
+                unknown = self.client.get("/tv/pabx/historico?extension=999")
+            with patch.object(monitor, "snapshot", return_value={**snapshot, "stale": True}):
+                stale = self.client.get("/tv/pabx?visao=pausas")
+
+        self.assertEqual(self.provider.calls, [])
+        self.assertIn(b'Ana Teste</h3>', attendant.data)
+        self.assertIn("Em ligação".encode(), attendant.data)
+        self.assertIn(b"/tv/pabx/historico?extension=101", attendant.data)
+        self.assertIn(b"Suporte teste", attendant.data)
+        self.assertIn(b"Ana Teste", pauses.data)
+        self.assertNotIn(b"Bruno Teste", pauses.data)
+        self.assertIn(b"Pausa n", pauses.data)
+        self.assertIn(b'value="101" selected', history.data)
+        self.assertEqual(unknown.status_code, 400)
+        self.assertNotIn(b'id="tv-history-query"', unknown.data)
+        self.assertIn(b"Aguardando coleta", stale.data)
+        self.assertNotIn(b"Ana Teste", stale.data)
+
     def test_tv_overview_default_is_server_rendered_and_preserves_scope(self):
         path = "/tv/pabx?visao=geral"
         self.assertEqual(self.client.get(path).location, "/login?tv=pabx")

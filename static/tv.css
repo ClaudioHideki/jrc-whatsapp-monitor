@@ -119,6 +119,21 @@
 .tv-extension strong.tv-extension-name { display: block; color: #152639; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv-extension-state { display: inline-block; margin-left: 4px; text-align: right; font-size: .86em; font-weight: bold; }
 .tv-extension-queue { display: block; color: #43546a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .82em; }
+.tv-extension-link { display: block; }
+.tv-extension-link:focus, .tv-action-link:focus { outline: 2px solid #1a50a1; outline-offset: 2px; }
+.tv-attendant-heading { margin-top: 12px; }
+.tv-attendant-heading h3 { display: inline-block; margin: 0 12px 0 0; font-size: 1.45em; vertical-align: middle; }
+.tv-attendant-heading h3 span { display: block; color: #43546a; font-size: .63em; }
+.tv-status-badge { display: inline-block; padding: 4px 9px; border-radius: 6px; font-weight: bold; }
+.tv-status-good { background: #dff4e8; color: #085637; }
+.tv-status-blue { background: #e0edff; color: #164480; }
+.tv-status-warn { background: #fff0c9; color: #694109; }
+.tv-status-orange { background: #ffe6d8; color: #813615; }
+.tv-status-neutral { background: #edf1f6; color: #43516a; }
+.tv-status-error { background: #fae3eb; color: #86203c; }
+.tv-pause-summary > div { min-width: 120px; margin: 0 5px 5px 0; }
+.tv-pause-summary dd { margin: 0; font-size: 1.55em; }
+.tv-action-link { display: inline-block; padding: 6px 10px; border: 1px solid #a4b7cb; border-radius: 5px; }
 .tv-queue { margin-bottom: 10px; }
 .tv-queue h3, .tv-history-result h3 { margin: 0; }
 .tv-pager { margin: 8px 0 0; }

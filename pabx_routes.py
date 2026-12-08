@@ -479,6 +479,7 @@ def register_pabx(app, login_required, login_user, login_password):
         }
         data = snapshot["data"] or {}
         view = request.args.get("visao", "ramais")
+        people = {number: row for number, row in history_people(snapshot).items() if "extension" in row}
         if view in ("geral", "indicadores"):
             profile, current_revision, monitor = service.current() if service else (PABXProfile(), 0, None)
             if request.args.get("modo") == "moderno":
@@ -514,9 +515,10 @@ def register_pabx(app, login_required, login_user, login_password):
             from datetime import timezone
             local_time = updated.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y %H:%M:%S") if updated else "—"
             return render_template("tv_pabx_overview.html", snapshot=snapshot, overview=context,
+                                   people=people if live else {},
                                    editing=editing, theme=theme, overview_url=overview_url, local_time=local_time,
                                    connection=states.get(snapshot["state"]) or ADMIN_MESSAGES.get(snapshot["state"], "Falha ao consultar o PABX."))
-        if view not in ("ramais", "graficos", "filas"):
+        if view not in ("ramais", "graficos", "filas", "atendente", "pausas"):
             view = "ramais"
         extensions = data.get("extensions", [])
         queues = data.get("queues", [])
@@ -538,11 +540,19 @@ def register_pabx(app, login_required, login_user, login_password):
                 and matches_tv_extension(row, filters["status"])
             ]
             extensions = sorted(extensions, key=lambda row: row["status"] == "unregistered")
+        selected_extension = request.args.get("ramal", "")
+        pauses = None
+        if view == "pausas" and snapshot["state"] == "connected" and not snapshot["stale"] and snapshot["data"] is not None:
+            pauses = {True: [], False: [], None: []}
+            for queue in queues:
+                for member in queue["members"]:
+                    pauses[member["paused"]].append((queue["name"], member))
         _, _, monitor = service.current() if service else (None, 0, None)
         return render_template(
             "tv.html", mode="pabx", refresh=15, indicators=data.get("indicators", {}),
             snapshot=snapshot, queues=queues, view=view, states=TV_EXTENSION_STATES, filters=filters,
-            extensions=extensions,
+            extensions=extensions, people=people, selected_extension=selected_extension,
+            attendant=people.get(selected_extension), pauses=pauses,
             cdr_enabled=bool(monitor and monitor.client.config.cdr_customer),
             connection=states.get(snapshot["state"]) or ADMIN_MESSAGES.get(snapshot["state"], "Falha ao consultar o PABX."),
             updated=datetime.fromisoformat(snapshot["last_success"]) if snapshot["last_success"] else None,
@@ -642,6 +652,18 @@ def register_pabx(app, login_required, login_user, login_password):
         csrf = session.setdefault("pabx_csrf", secrets.token_hex(32))
         context = {"result": None, "error": None}
         code = 200
+        people = history_people(monitor.snapshot()) if monitor else {}
+        preselection_unavailable = False
+        if request.method == "GET":
+            extension = request.args.get("extension", "")
+            if extension:
+                person = people.get(extension, {})
+                preselection_unavailable = "extension" not in person
+                if preselection_unavailable:
+                    context["error"] = "O ramal selecionado não está disponível no cadastro atual."
+                    code = 400
+                else:
+                    filters["extension"] = extension
         if request.method == "POST":
             try:
                 if not 0 < (request.content_length or 0) <= 16384:
@@ -676,7 +698,7 @@ def register_pabx(app, login_required, login_user, login_password):
                 }.get(error.code, ADMIN_MESSAGES.get(error.code, "Falha ao consultar o histórico CDR."))
         return render_template(
             "tv_history.html", mode="pabx", view="historico", cdr_enabled=cdr_enabled,
-            history_people=history_people(monitor.snapshot()) if monitor else {},
+            history_people=people, preselection_unavailable=preselection_unavailable,
             filters=filters, csrf=csrf, **context,
         ), code
 
