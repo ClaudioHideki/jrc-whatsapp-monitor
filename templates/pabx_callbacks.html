@@ -6,7 +6,7 @@
 {% set panel = 'tv-panel' if mode == 'pabx' else 'pabx-panel' %}
 <div class="pabx-performance">
   <section class="{{ panel }}" aria-labelledby="callbacks-heading">
-    <h2 id="callbacks-heading">Possíveis retornos</h2>
+    <div class="pabx-section-banner"><h2 id="callbacks-heading">Possíveis retornos</h2></div>
     {% if error %}<p class="performance-error" role="alert">{{ error }}</p>{% endif %}
     {% if live and cdr_enabled %}
     <form class="performance-form" method="post" action="{{ url_for(request.endpoint) }}">

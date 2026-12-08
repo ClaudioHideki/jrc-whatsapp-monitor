@@ -1,19 +1,3 @@
-{% macro pabx_sections(view, style, overview_href=none) %}
-<nav class="{{ style }}" aria-label="Seções do monitoramento PABX">
-  {% for key, label in [('geral', 'Visão geral'), ('ramais', 'Equipe'), ('filas', 'Filas'),
-                         ('historico', 'Histórico CDR'), ('graficos', 'Indicadores e gráficos'),
-                         ('atendente', 'Atendente'), ('pausas', 'Pausas'), ('desempenho', 'Desempenho'),
-                         ('retornos', 'Possíveis retornos')] %}
-  {% if key == 'historico' %}{% set href = url_for('pabx.tv_history') %}
-  {% elif key == 'desempenho' %}{% set href = url_for('pabx.tv_performance') %}
-  {% elif key == 'retornos' %}{% set href = url_for('pabx.tv_callbacks') %}
-  {% elif key == 'geral' and overview_href %}{% set href = overview_href %}
-  {% else %}{% set href = url_for('pabx.tv', visao=key) %}{% endif %}
-  <a href="{{ href }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
-  {% endfor %}
-</nav>
-{% endmacro %}
-
 {% macro pager(page, endpoint, view, filters={}) %}
 {% if page.pages > 1 %}
 <nav class="tv-pager" aria-label="Paginação">

@@ -3,7 +3,7 @@
 {% if view == 'ramais' %}
 <section class="tv-panel tv-roster" aria-labelledby="tv-extension-title">
   <h2 id="tv-extension-title">Disponibilidade dos ramais <span class="tv-muted">{{ extensions|length if snapshot.data else '' }}</span></h2>
-  <form class="tv-filter-form" method="get" action="{{ url_for('pabx.tv') }}">
+  <form class="tv-filter-form" method="get" action="{{ url_for(request.endpoint) }}">
     <label>Nome ou ramal <input name="busca" type="search" value="{{ filters.busca }}" maxlength="150"></label>
     <label>Status <select name="status"><option value="">Todos</option>
       {% for key, label in states.items() %}<option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label[0] }}</option>{% endfor %}
@@ -14,31 +14,34 @@
     <button type="submit">Filtrar</button>
   </form>
   {% if extensions %}
-  <ul class="tv-extensions">
+  <div class="tv-table-wrap" tabindex="0" aria-label="Disponibilidade dos ramais">
+  <table class="tv-table pabx-roster-table">
+    <thead><tr><th scope="col">Ramal</th><th scope="col">Atendente</th><th scope="col">Situação</th><th scope="col">Filas</th></tr></thead>
+    <tbody>
     {% for row in extensions %}
     {% set state, tone = states.get('in_call' if row.in_call else row.status, states.unknown) %}
     {% set state_label = state ~ (' · Tocando' if row.in_call and row.status == 'ringing' else '') %}
-    <li class="tv-extension tv-accent-{{ tone }}">
-      <div class="tv-extension-top">
-        <span class="tv-extension-number">{{ row.extension or '—' }}</span>
-        <span class="tv-extension-state tv-{{ tone }}" title="{{ state_label }}">{{ state_label }}</span>
-      </div>
+    <tr class="tv-extension tv-accent-{{ tone }}">
+      <th scope="row">{{ row.extension or '—' }}</th>
+      <td>
       {% if row.extension in people %}<a class="tv-extension-link" href="{{ url_for('pabx.tv', visao='atendente', ramal=row.extension) }}" aria-label="Ver ramal {{ row.extension }}{% if row.name %}, {{ row.name }}{% endif %}">{% endif %}
       <strong class="tv-extension-name" title="{{ row.name or 'Nome não informado' }}">{{ row.name or 'Nome não informado' }}</strong>
       {% if row.extension in people %}</a>{% endif %}
-      {% if row.queues %}
-      <span class="tv-extension-queue" title="{{ row.queues|map(attribute='name')|join(' · ') }}">{{ row.queues[0].name }}{% if row.queues|length > 1 %} +{{ row.queues|length - 1 }}{% endif %}</span>
-      {% endif %}
-    </li>
+      </td>
+      <td><span class="tv-extension-state tv-{{ tone }}">{{ state_label }}</span></td>
+      <td>{{ row.queues|map(attribute='name')|join(' · ') or '—' }}</td>
+    </tr>
     {% endfor %}
-  </ul>
+    </tbody>
+  </table>
+  </div>
   {% else %}<p>{{ 'Nenhum ramal encontrado.' if snapshot.data else 'Aguardando dados de ramais.' }}</p>{% endif %}
 </section>
 {% elif view == 'atendente' %}
 <section class="tv-panel" aria-labelledby="tv-attendant-title">
-  <h2 id="tv-attendant-title">Atendente</h2>
+  <div class="pabx-section-banner"><h2 id="tv-attendant-title">Atendente</h2></div>
   {% if people %}
-  <form class="tv-filter-form" method="get" action="{{ url_for('pabx.tv') }}">
+  <form class="tv-filter-form" method="get" action="{{ url_for(request.endpoint) }}">
     <input type="hidden" name="visao" value="atendente">
     <label>Ramal e nome <select name="ramal" required>
       <option value="">Selecione um ramal</option>
@@ -63,16 +66,16 @@
     <li><strong>{{ queue.name }}</strong><span class="tv-status-badge tv-status-{{ tone }}">{{ pause }}</span></li>
     {% else %}<li>Nenhuma fila informada para este ramal.</li>{% endfor %}
   </ul>
-  {% if cdr_enabled %}<p><a class="tv-action-link" href="{{ url_for('pabx.tv_history', extension=attendant.extension) }}">Abrir histórico deste ramal</a></p>{% endif %}
-  <p><a class="tv-action-link" href="{{ url_for('pabx.tv_performance', ramal=attendant.extension) }}">Ver desempenho deste ramal</a></p>
-  {% if cdr_enabled %}<p><a class="tv-action-link" href="{{ url_for('pabx.tv_callbacks', ramal=attendant.extension) }}">Ver possíveis retornos deste ramal</a></p>{% endif %}
+  {% if cdr_enabled %}<p><a class="tv-action-link" href="{{ url_for('pabx.page', ramal=attendant.extension, _anchor='pabx-history') if mode == 'site' else url_for('pabx.tv_history', extension=attendant.extension) }}">Abrir histórico deste ramal</a></p>{% endif %}
+  <p><a class="tv-action-link" href="{{ url_for('pabx.performance' if mode == 'site' else 'pabx.tv_performance', ramal=attendant.extension) }}">Ver desempenho deste ramal</a></p>
+  {% if cdr_enabled %}<p><a class="tv-action-link" href="{{ url_for('pabx.callbacks' if mode == 'site' else 'pabx.tv_callbacks', ramal=attendant.extension) }}">Ver possíveis retornos deste ramal</a></p>{% endif %}
   {% elif selected_extension %}<p>O ramal selecionado não está disponível no cadastro atual.</p>
   {% elif not people %}<p>Aguardando ramais identificados na coleta atual.</p>
   {% endif %}
 </section>
 {% elif view == 'pausas' %}
 <section class="tv-panel" aria-labelledby="tv-pause-title">
-  <h2 id="tv-pause-title">Pausas por fila</h2>
+  <div class="pabx-section-banner"><h2 id="tv-pause-title">Pausas por fila</h2></div>
   {% if pauses is not none %}
   <p>Estado na última coleta. Um atendente pode aparecer em mais de uma fila.</p>
   {% set has_members = pauses[true] or pauses[false] or pauses[none] %}
@@ -86,7 +89,7 @@
     {% for queue, member in pauses[true] %}
     <li>
       <div class="tv-identity">
-        <strong>{% if member.extension in people %}<a href="{{ url_for('pabx.tv', visao='atendente', ramal=member.extension) }}">{% endif %}{{ member.name or 'Membro não identificado' }}{% if member.extension in people %}</a>{% endif %}</strong>
+        <strong>{% if member.extension in people %}<a href="{{ url_for(request.endpoint, visao='atendente', ramal=member.extension) }}">{% endif %}{{ member.name or 'Membro não identificado' }}{% if member.extension in people %}</a>{% endif %}</strong>
         <span>{% if member.extension %}Ramal {{ member.extension }} · {% endif %}{{ queue }}</span>
       </div>
       <span class="tv-status-badge tv-status-warn">Pausado</span>
@@ -98,6 +101,7 @@
   {% else %}<p>Aguardando coleta válida para exibir as pausas.</p>{% endif %}
 </section>
 {% elif view == 'graficos' %}
+<div class="pabx-section-banner"><h2>Indicadores de telefonia</h2></div>
 {% set cards = [('total', 'Ramais', 'blue'), ('queues', 'Filas', 'blue'), ('active_calls', 'Chamadas ativas', 'blue'),
   ('extensions_in_call', 'Ramais em ligação', 'blue'), ('available', 'Livres', 'good'), ('busy', 'Ocupados', 'orange'),
   ('ringing', 'Tocando', 'warn'), ('registered', 'Registrados', 'good'), ('unregistered', 'Não registrados', 'error'),
@@ -128,7 +132,7 @@
 </div>
 {% else %}
 <section aria-labelledby="queues-title">
-  <h2 id="queues-title">Atendentes por fila</h2>
+  <div class="pabx-section-banner"><h2 id="queues-title">Atendentes por fila</h2></div>
   {% for queue in queues %}
   <section class="tv-panel tv-queue">
     <h3>{{ queue.name }}</h3>

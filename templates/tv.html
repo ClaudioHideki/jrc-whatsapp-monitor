@@ -1,3 +1,4 @@
+{% from '_pabx_layout.html' import pabx_header, pabx_sections %}
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -7,25 +8,36 @@
   <title>{{ 'PABX' if mode == 'pabx' else 'WhatsApp' }} | JRC Modo TV</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261208') }}">
   {% block styles %}{% endblock %}
+  {% if mode == 'pabx' %}<link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='1') }}">{% endif %}
 </head>
-<body class="tv">
+<body class="tv{{ ' pabx-layout pabx-screen-tv' if mode == 'pabx' else '' }}"{% if mode == 'pabx' %} data-pabx-view="{{ view }}"{% endif %}>
+  {% if mode == 'pabx' %}
+  {% call pabx_header() %}
+    <a href="{{ url_for('whatsapp_tv') }}">WhatsApp</a>
+    {% if view in ('desempenho', 'retornos') %}
+    <a href="{{ url_for('pabx.callbacks' if view == 'retornos' else 'pabx.performance', fila=filters.queue, ramal=filters.extension) }}">Painel completo</a>
+    {% elif view in ('graficos', 'atendente', 'pausas') %}
+    <a href="{{ url_for('pabx.site_operation', visao=view, ramal=selected_extension or none) }}">Painel completo</a>
+    {% elif view in ('ramais', 'filas', 'historico') %}
+    <a href="{{ url_for('pabx.page', _anchor={'ramais':'pabx-team', 'filas':'pabx-queues-panel', 'historico':'pabx-history'}[view]) }}">Painel completo</a>
+    {% else %}<a href="{{ url_for('pabx.page') }}">Painel completo</a>{% endif %}
+  {% endcall %}
+  {% else %}
   <header class="tv-header">
     <div class="tv-brand">
       <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" alt="JRC">
-      <h1>{{ 'Monitoramento PABX' if mode == 'pabx' else 'Monitoramento WhatsApp' }}</h1>
+      <h1>Monitoramento WhatsApp</h1>
     </div>
     <nav class="tv-nav" aria-label="Áreas de monitoramento">
-      <a href="{{ url_for('whatsapp_tv') }}" {% if mode == 'whatsapp' %}aria-current="page"{% endif %}>WhatsApp</a>
-      <a href="{{ url_for('pabx.tv', visao='geral') }}" {% if mode == 'pabx' %}aria-current="page"{% endif %}>PABX</a>
-      {% if view in ('desempenho', 'retornos') %}
-      <a href="{{ url_for('pabx.callbacks' if view == 'retornos' else 'pabx.performance', fila=filters.queue, ramal=filters.extension) }}">Painel completo</a>
-      {% else %}<a href="{{ url_for('pabx.page' if mode == 'pabx' else 'dashboard') }}">Painel completo</a>{% endif %}
+      <a href="{{ url_for('whatsapp_tv') }}" aria-current="page">WhatsApp</a>
+      <a href="{{ url_for('pabx.tv', visao='geral') }}">PABX</a>
+      <a href="{{ url_for('dashboard') }}">Painel completo</a>
     </nav>
   </header>
+  {% endif %}
   <main class="tv-main">
     {% if mode == 'pabx' %}
-    {% from '_tv_components.html' import pabx_sections %}
-    {{ pabx_sections(view, 'tv-nav tv-sections') }}
+    {{ pabx_sections(view) }}
     {% else %}
     <nav class="tv-nav tv-sections" aria-label="Seções do monitoramento">
       <a href="{{ url_for('whatsapp_tv') }}" {% if view == 'resumo' %}aria-current="page"{% endif %}>Resumo</a>

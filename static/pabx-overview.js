@@ -50,16 +50,33 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
 
   function activatePanel() {
     if (tv) return;
-    const target = links.some(link => link.hash === location.hash)
-      ? location.hash : location.hash === "#overview-heading" ? "#pabx-team" : "#pabx-overview";
+    const hash = location.hash === "#overview-heading" ? "#pabx-team" : location.hash;
+    const target = panels.some(panel => "#" + panel.id === hash) ? hash : "#pabx-overview";
     for (const link of links) {
-      if (link.hash === target) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
+      if (link.hash === target) {
+        link.setAttribute("aria-current", "page");
+        document.body.dataset.pabxView = link.dataset.pabxTab;
+      } else link.removeAttribute("aria-current");
     }
     for (const panel of panels) panel.hidden = "#" + panel.id !== target;
   }
-  window.addEventListener("hashchange", activatePanel);
+  function showPanelAtTop() {
+    activatePanel();
+    if (!tv) window.scrollTo(0, 0);
+  }
+  for (const link of links) {
+    if (!link.getAttribute("href").startsWith("#")) continue;
+    link.addEventListener("click", event => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+      showPanelAtTop();
+    });
+  }
+  window.addEventListener("hashchange", showPanelAtTop);
+  window.addEventListener("popstate", showPanelAtTop);
   activatePanel();
+  if (!tv && location.hash) window.addEventListener("load", () => window.scrollTo(0, 0), { once: true });
 
   const fullscreen = byId("pabx-fullscreen");
   fullscreen.hidden = !document.fullscreenEnabled;
@@ -136,7 +153,9 @@ import { count, overviewRows, compactQueueName } from "./pabx-overview-model.mjs
         : isHandle && !scoped ? cdrTotals[key]
         : isDailyQueue ? queueDaily[key] : live.indicators?.[key] == null ? null
           : scoped ? computed[key] : live.indicators[key]) : null;
-      metric.textContent = value == null ? "—" : isDuration ? fmtDuration(value) : number.format(value);
+      metric.textContent = value == null ? "" : isDuration ? fmtDuration(value) : number.format(value);
+      if (value == null) metric.setAttribute("aria-label", "Sem dado confirmado");
+      else metric.removeAttribute("aria-label");
       const card = metric.closest("article");
       if (card) {
         card.hidden = false;

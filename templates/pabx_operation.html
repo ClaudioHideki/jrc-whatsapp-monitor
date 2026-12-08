@@ -1,0 +1,12 @@
+{% extends 'pabx_reports_site.html' %}
+{% block styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261208') }}">
+{% endblock %}
+{% block content %}
+  <div class="tv-meta">
+    <span>{{ snapshot.company }}</span>
+    <strong class="{{ 'tv-good' if snapshot.state == 'connected' and not snapshot.stale else 'tv-warn' }}">{{ connection }}{% if snapshot.stale %} Dados da última coleta válida.{% endif %}</strong>
+    <span>Última coleta <strong>{{ updated.strftime('%H:%M:%S UTC') if updated else '—' }}</strong></span>
+  </div>
+  {% include '_tv_pabx.html' %}
+{% endblock %}

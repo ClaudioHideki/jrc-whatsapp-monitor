@@ -501,6 +501,30 @@ class RouteTests(unittest.TestCase):
         self.assertIn(b"Ramal 102", queues.data)
         self.assertIn(b"Bruno Teste", queues.data)
 
+    def test_site_operation_tabs_use_same_scoped_components_as_tv(self):
+        path = "/monitoramento-pabx/operacao"
+        self.assertEqual(self.client.get(path).location, "/login")
+        self.sign_in("viewer")
+        self.assertEqual(self.client.get(path).location, "/dashboard")
+        self.sign_in()
+        monitor = PABXMonitor(PABXClient(CONFIG, self.provider))
+        monitor._collect()
+        self.provider.calls.clear()
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
+            for query, label in (
+                ("graficos", b"Estado dos ramais"),
+                ("atendente&ramal=101", b"Ana Teste"),
+                ("pausas", b"Pausas por fila"),
+            ):
+                result = self.client.get(f"{path}?visao={query}")
+                self.assertEqual(result.status_code, 200)
+                self.assertIn(b'class="pabx-masthead"', result.data)
+                self.assertIn(b"pabx-layout.css", result.data)
+                self.assertIn(label, result.data)
+                self.assertEqual(result.data.count(b"data-pabx-tab="), 9)
+            self.assertEqual(self.client.get(f"{path}?visao=desconhecido").location, "/monitoramento-pabx")
+        self.assertEqual(self.provider.calls, [])
+
     def test_tv_overview_uses_the_authenticated_site_snapshot_with_read_only_markup(self):
         path = "/tv/pabx?visao=geral&modo=moderno"
         self.assertEqual(self.client.get(path).location, "/login?tv=pabx")

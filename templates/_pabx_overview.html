@@ -30,7 +30,7 @@
     ] %}
     <article data-tone="{{ tone }}" class="pabx-overview-metric">
       <span class="pabx-overview-icon" aria-hidden="true">{{ symbol }}</span>
-      <div><h3>{{ title }}</h3><strong data-overview-metric="{{ key }}">—</strong>
+      <div><h3>{{ title }}</h3><strong data-overview-metric="{{ key }}" aria-label="Sem dado confirmado"></strong>
       {% if key not in ['extensions_in_call', 'available'] %}<small>Sem dado confirmado</small>{% endif %}</div>
     </article>
     {% endfor %}

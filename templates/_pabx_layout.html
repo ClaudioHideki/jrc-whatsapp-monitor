@@ -1,0 +1,28 @@
+{% macro pabx_header(title='Monitoramento de telefonia') %}
+<header class="pabx-masthead">
+  <div class="pabx-masthead-brand">
+    <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" alt="JRC">
+    <h1>{{ title }}</h1>
+  </div>
+  <div class="pabx-masthead-actions">{{ caller() }}</div>
+</header>
+{% endmacro %}
+
+{% macro pabx_sections(view, screen='tv', anchors=false, overview_href=none) %}
+<nav class="pabx-local-nav pabx-workspace-tabs" aria-label="Seções do monitoramento PABX">
+  {% for key, label, icon, anchor in [
+    ('geral', 'Visão geral', '⊞', 'pabx-overview'), ('ramais', 'Equipe', '◉', 'pabx-team'),
+    ('filas', 'Filas', '≡', 'pabx-queues-panel'), ('historico', 'Histórico de atendimentos', '▤', 'pabx-history'),
+    ('graficos', 'Indicadores', '▥', ''), ('atendente', 'Atendente', '♙', ''), ('pausas', 'Pausas', 'Ⅱ', ''),
+    ('desempenho', 'Desempenho', '◷', ''), ('retornos', 'Possíveis retornos', '↶', '')] %}
+    {% if key == 'desempenho' %}{% set href = url_for('pabx.tv_performance' if screen == 'tv' else 'pabx.performance') %}
+    {% elif key == 'retornos' %}{% set href = url_for('pabx.tv_callbacks' if screen == 'tv' else 'pabx.callbacks') %}
+    {% elif screen == 'site' and anchor %}{% set href = '#' ~ anchor if anchors else url_for('pabx.page', _anchor=anchor) %}
+    {% elif screen == 'site' %}{% set href = url_for('pabx.site_operation', visao=key) %}
+    {% elif key == 'historico' %}{% set href = url_for('pabx.tv_history') %}
+    {% elif key == 'geral' and overview_href %}{% set href = overview_href %}
+    {% else %}{% set href = url_for('pabx.tv', visao=key) %}{% endif %}
+    <a href="{{ href }}" data-pabx-tab="{{ key }}"{% if view == key %} aria-current="page"{% endif %}><span class="pabx-tab-icon" aria-hidden="true">{{ icon }}</span>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}

@@ -1,4 +1,4 @@
-import "./pabx-overview.js?v=20261201-7";
+import "./pabx-overview.js?v=20261208-layout";
 
 (() => {
   const dashboard = document.querySelector("[data-status-url]");

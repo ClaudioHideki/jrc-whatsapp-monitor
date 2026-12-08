@@ -1,3 +1,4 @@
+{% from '_pabx_layout.html' import pabx_header, pabx_sections %}
 <!doctype html>
 <html lang="pt-BR" data-theme="light">
 <head>
@@ -8,19 +9,14 @@
   <script id="tv-fallback" src="{{ url_for('static', filename='tv-fallback.js', v='20261201-7') }}" data-monitor="pabx" data-tv-url="{{ url_for('pabx.tv', visao='geral') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261201-7') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css', v='20261201-7') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='1') }}">
 </head>
-<body class="pabx-dashboard{{ ' pabx-dashboard-tv' if tv_overview else '' }}">
-<header class="topbar">
-  <div class="topbar-left">
-    <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" class="logo-jrc" alt="JRC">
-    <div class="topbar-title">
-      <h1>JRC | Monitoramento de telefonia</h1>
-      <div class="top-meta">Ramais, filas e registros de chamadas</div>
-    </div>
-  </div>
-  <div class="actions">
-    <div class="top-meta pabx-header-status">Última coleta válida <strong id="pabx-time">—</strong><small class="pabx-ui-version">TV / CDR 20261201-7</small></div>
+<body class="pabx-layout pabx-dashboard{{ ' pabx-dashboard-tv pabx-screen-tv' if tv_overview else '' }}" data-pabx-view="geral">
+  {% call pabx_header() %}
+    <span class="pabx-masthead-time">Última coleta <strong id="pabx-time">—</strong></span>
+    <a href="{{ url_for('whatsapp_tv' if tv_overview else 'dashboard') }}">WhatsApp</a>
     {% if tv_overview %}
+    <a href="{{ url_for('pabx.tv', visao='geral') }}">TV compatível</a>
     <a href="{{ url_for('pabx.page') }}" data-overview-mode-link class="top-link">Painel completo</a>
     {% else %}
     <a href="{{ url_for('pabx.tv', visao='geral') }}" data-overview-mode-link class="top-link">Modo TV</a>
@@ -31,13 +27,13 @@
     <a href="{{ url_for('pabx.settings') }}" class="top-link">Configuração</a>
     <a href="{{ url_for('logout') }}" class="top-link">Sair</a>
     {% endif %}
-  </div>
-</header>
+  {% endcall %}
 <main class="container pabx" data-status-url="{{ url_for('pabx.status') }}" data-revision="{{ revision }}" data-ui-version="20261201-7"
       data-queue-metrics-url="{{ url_for('pabx.queue_metrics') }}" data-cdr-url="{{ url_for('pabx.history') }}"{% if not tv_overview %} data-export-url="{{ url_for('pabx.export_history') }}"
       data-recording-url="{{ url_for('pabx.recording', recording_id='RECORDING_ID') }}"
       data-recordings-zip-url="{{ url_for('pabx.recordings_zip') }}" data-csrf="{{ csrf }}"{% endif %}>
-  {% if not tv_overview %}{% include "_monitor_nav.html" %}{% endif %}
+  {{ pabx_sections('geral', 'tv' if tv_overview else 'site', anchors=not tv_overview,
+       overview_href=url_for('pabx.tv', visao='geral', modo='moderno') if tv_overview else none) }}
   <section class="pabx-connection" aria-labelledby="connection-heading">
     <div>
       <h2 id="connection-heading">Conexão com o PABX</h2>
@@ -52,26 +48,6 @@
 
     </div>
   </section>
-  {% if tv_overview %}
-  <nav class="pabx-local-nav" aria-label="Seções do modo TV">
-    <a href="{{ url_for('pabx.tv', visao='geral', modo='moderno') }}" aria-current="page">Visão geral</a>
-    <a href="{{ url_for('pabx.tv', visao='geral') }}">TV compatível</a>
-    <a href="{{ url_for('pabx.tv') }}">Equipe</a>
-    <a href="{{ url_for('pabx.tv', visao='filas') }}">Filas</a>
-    <a href="{{ url_for('pabx.tv_history') }}">Histórico CDR</a>
-    <a href="{{ url_for('pabx.tv_performance') }}">Desempenho</a>
-    <a href="{{ url_for('pabx.tv_callbacks') }}">Possíveis retornos</a>
-  </nav>
-  {% else %}
-  <nav class="pabx-local-nav" aria-label="Monitoramento de telefonia">
-    <a href="#pabx-overview">Visão geral</a>
-    <a href="#pabx-team">Equipe</a>
-    <a href="#pabx-queues-panel">Filas</a>
-    <a href="#pabx-history">Histórico CDR</a>
-    <a href="{{ url_for('pabx.performance') }}">Desempenho</a>
-    <a href="{{ url_for('pabx.callbacks') }}">Possíveis retornos</a>
-  </nav>
-  {% endif %}
   {% include "_pabx_overview.html" %}
   {% if not tv_overview %}
   <div id="pabx-team" data-pabx-panel hidden>
@@ -145,14 +121,14 @@
   </section>
 
   <section class="pabx-panel" id="pabx-history" data-pabx-panel hidden aria-labelledby="history-heading">
-    <div class="pabx-history-header"><div><h2 id="history-heading">Histórico de chamadas</h2><p class="muted">Consulte registros e ouça gravações.</p></div>
+    <div class="pabx-history-header pabx-section-banner"><div><h2 id="history-heading">Histórico de chamadas</h2><p>Consulte registros e ouça gravações.</p></div>
     {% if cdr_enabled %}<div class="pabx-history-actions"><button class="clear-btn" id="pabx-export" type="button" disabled>Exportar CSV</button><button class="clear-btn" id="pabx-recordings-zip" type="button" disabled>Baixar gravações (ZIP)</button></div>{% endif %}</div>
     {% if cdr_enabled %}
     <form class="pabx-filters" id="pabx-history-form">
       <label>De <input name="start" type="date" required></label>
       <label>Até <input name="end" type="date" required></label>
       <label>Pessoa ou ramal <input name="search" type="search" maxlength="150" placeholder="Nome, ramal ou final do número"></label>
-      {% set selected_extension = '' %}{% include '_pabx_history_extension.html' %}
+      {% include '_pabx_history_extension.html' %}
       <label>Fila atual do ramal <select name="queue"><option value="">Todas</option></select></label>
       <label>Ordenação <select name="order"><option value="newest">Mais recentes primeiro</option><option value="oldest">Mais antigos primeiro</option></select></label>
       <label>Situação <select name="status"><option value="">Todas</option></select></label>
@@ -195,6 +171,6 @@
   {% endif %}
 </main>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>
-<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261202-ramal') }}"></script>
+<script type="module" src="{{ url_for('static', filename='pabx.js', v='20261208-layout') }}"></script>
 </body>
 </html>

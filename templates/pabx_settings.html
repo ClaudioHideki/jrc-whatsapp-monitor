@@ -1,3 +1,4 @@
+{% from '_pabx_layout.html' import pabx_header, pabx_sections %}
 <!doctype html>
 <html lang="pt-BR" data-theme="light">
 <head>
@@ -6,20 +7,16 @@
   <title>Configuração do PABX | JRC</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='1') }}">
 </head>
-<body>
-<header class="topbar">
-  <div class="topbar-left">
-    <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" class="logo-jrc" alt="JRC">
-    <div class="topbar-title"><h1>Configuração do PABX</h1></div>
-  </div>
-  <div class="actions">
+<body class="pabx-layout" data-pabx-view="configuracao">
+{% call pabx_header('Configuração do PABX') %}
+    <a href="{{ url_for('dashboard') }}">WhatsApp</a>
     <button id="theme-btn" class="top-btn" type="button">🌙 Escuro</button>
     <a href="{{ url_for('logout') }}" class="top-link">Sair</a>
-  </div>
-</header>
+{% endcall %}
 <main class="container pabx">
-  {% include "_monitor_nav.html" %}
+  {{ pabx_sections('configuracao', 'site') }}
   <section class="pabx-panel pabx-settings" aria-labelledby="pabx-settings-title">
     <div class="pabx-section-heading">
       <h2 id="pabx-settings-title">Integração PABX</h2>

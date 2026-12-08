@@ -1,8 +1,8 @@
 {% extends 'tv.html' %}
 {% from '_tv_components.html' import bars %}
 {% block content %}
-<section class="tv-panel" aria-labelledby="tv-history-title">
-  <h2 id="tv-history-title">Histórico de chamadas</h2><p>Consulte registros e gravações.</p>
+<section class="tv-panel pabx-history-entry" aria-labelledby="tv-history-title">
+  <div class="pabx-section-banner"><h2 id="tv-history-title">Histórico de chamadas</h2><p>Consulte registros e gravações.</p></div>
   {% if error %}<p class="tv-error" role="alert">{{ error }}</p>{% endif %}
   {% if preselection_unavailable %}
   <p><a href="{{ url_for('pabx.tv_history') }}">Abrir histórico sem ramal selecionado</a></p>
@@ -35,7 +35,7 @@
 <section class="tv-panel tv-history-result" aria-labelledby="tv-history-result-title">
   <h2 id="tv-history-result-title">{{ page.total }} {{ 'registro CDR' if page.total == 1 else 'registros CDR' }}</h2>
   {% if page.total %}
-  <div class="tv-history-kpis"><div><span>Registros CDR</span><strong>{{ page.total }}</strong></div><div><span>Atendidos</span><strong>{{ status_totals['atendida'] }}</strong></div><div><span>Não atendidos</span><strong>{{ status_totals['não atendida'] }}</strong></div><div><span>Falhas</span><strong>{{ status_totals['falha'] + status_totals['failed'] }}</strong></div></div>
+  <div class="tv-history-kpis"><div><span>Registros CDR</span><strong>{{ page.total }}</strong></div><div data-kind="answered"><span>Atendidos</span><strong>{{ status_totals['atendida'] }}</strong></div><div data-kind="missed"><span>Não atendidos</span><strong>{{ status_totals['não atendida'] }}</strong></div><div data-kind="failure"><span>Falhas</span><strong>{{ status_totals['falha'] + status_totals['failed'] }}</strong></div></div>
   <p>Uma chamada pode gerar mais de um registro CDR. IDs repetidos são mantidos.</p>
   {% if recordings %}
   <form class="tv-zip" method="post" action="{{ url_for('pabx.recordings_zip') }}">
@@ -44,10 +44,6 @@
     <button type="submit">Baixar gravações (ZIP)</button>
   </form>
   {% endif %}
-  <div class="tv-columns tv-history-charts">
-    <section class="tv-panel tv-panel-wide"><h3>Registros por situação</h3>{{ bars(status_chart, page.total) }}</section>
-    <section class="tv-panel tv-panel-narrow"><h3>Registros por direção</h3>{{ bars(direction_chart, page.total, 'good') }}</section>
-  </div>
   <div class="tv-table-wrap" tabindex="0" aria-label="Registros CDR">
     <table class="tv-table tv-cdr-table">
       <thead><tr><th scope="col">Data e hora</th><th scope="col">Pessoa / ramal</th><th scope="col">Origem → destino</th><th scope="col">Situação</th><th scope="col">Direção</th><th scope="col">Duração total</th><th scope="col">Gravação</th></tr></thead>
@@ -72,6 +68,13 @@
     {% if page.current < page.pages %}<button form="tv-history-query" name="pagina" value="{{ page.current + 1 }}">Próxima</button>{% endif %}
   </nav>
   {% endif %}
+  <details class="pabx-history-chart-panel">
+    <summary>Distribuição por situação e direção</summary>
+    <div class="tv-columns tv-history-charts">
+      <section class="tv-panel tv-panel-wide"><h3>Registros por situação</h3>{{ bars(status_chart, page.total) }}</section>
+      <section class="tv-panel tv-panel-narrow"><h3>Registros por direção</h3>{{ bars(direction_chart, page.total, 'good') }}</section>
+    </div>
+  </details>
   {% else %}<p>Nenhum registro para esse período e filtros.</p>{% endif %}
 </section>
 {% endif %}

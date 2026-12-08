@@ -1,34 +1,26 @@
+{% from '_pabx_layout.html' import pabx_header, pabx_sections %}
 <!doctype html>
 <html lang="pt-BR" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ 'Possíveis retornos' if view == 'retornos' else 'Desempenho PABX' }} | JRC</title>
+  <title>{{ {'retornos':'Possíveis retornos', 'desempenho':'Desempenho', 'atendente':'Atendente',
+              'pausas':'Pausas', 'graficos':'Indicadores'}.get(view, 'Monitoramento PABX') }} | JRC</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css') }}">
   {% block styles %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='1') }}">
 </head>
-<body class="pabx-dashboard">
-  <header class="topbar">
-    <div class="topbar-left">
-      <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" class="logo-jrc" alt="JRC">
-      <div class="topbar-title"><h1>Monitoramento PABX</h1></div>
-    </div>
-    <div class="actions">
-      <a class="top-link" href="{{ url_for('pabx.tv_callbacks' if view == 'retornos' else 'pabx.tv_performance', fila=filters.queue, ramal=filters.extension) }}">Modo TV</a>
-      <a class="top-link" href="{{ url_for('logout') }}">Sair</a>
-    </div>
-  </header>
+<body class="pabx-layout pabx-dashboard" data-pabx-view="{{ view }}">
+  {% call pabx_header() %}
+    <a href="{{ url_for('dashboard') }}">WhatsApp</a>
+    {% if view in ('retornos', 'desempenho') %}
+    <a href="{{ url_for('pabx.tv_callbacks' if view == 'retornos' else 'pabx.tv_performance', fila=filters.queue, ramal=filters.extension) }}">Modo TV</a>
+    {% else %}<a href="{{ url_for('pabx.tv', visao=view, ramal=selected_extension or none) }}">Modo TV</a>{% endif %}
+    <a href="{{ url_for('logout') }}">Sair</a>
+  {% endcall %}
   <main class="container pabx">
-    {% include '_monitor_nav.html' %}
-    <nav class="pabx-local-nav" aria-label="Monitoramento de telefonia">
-      <a href="{{ url_for('pabx.page') }}">Visão geral</a>
-      <a href="{{ url_for('pabx.page', _anchor='pabx-team') }}">Equipe</a>
-      <a href="{{ url_for('pabx.page', _anchor='pabx-queues-panel') }}">Filas</a>
-      <a href="{{ url_for('pabx.page', _anchor='pabx-history') }}">Histórico CDR</a>
-      <a href="{{ url_for('pabx.performance') }}"{% if view == 'desempenho' %} aria-current="page"{% endif %}>Desempenho</a>
-      <a href="{{ url_for('pabx.callbacks') }}"{% if view == 'retornos' %} aria-current="page"{% endif %}>Possíveis retornos</a>
-    </nav>
+    {{ pabx_sections(view, 'site') }}
     {% block content %}{% endblock %}
   </main>
 </body>

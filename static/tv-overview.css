@@ -1,17 +1,7 @@
 /* Compatible TV overview. No CSS grid, variables, color-mix, clamp or JavaScript. */
 .tv-overview { background:#fff; color:#13283e; font:14px/1.25 Arial,sans-serif; }
 .tv-overview * { box-sizing:border-box; }
-.tvo-header { display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;background:#0d2851;background:linear-gradient(105deg,#0d2851,#164d77);color:#fff;padding:7px 14px; }
-.tvo-brand,.tvo-header-actions { display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center; }
-.tvo-brand img { width:70px;margin-right:12px;border-radius:5px; }
-.tv-overview .tvo-brand h1 { font-size:21px; margin:0; }
-.tvo-header-actions>span { font-size:11px;margin-right:12px; }
-.tvo-header-actions strong { display:block; }
-.tvo-header-actions a { color:white;text-decoration:none;border:1px solid #577194;border-radius:6px;padding:7px 9px;margin-left:5px;white-space:nowrap; }
 .tvo-main { padding:7px 12px 12px; }
-.tvo-nav { background:#fff;border-radius:6px;margin-bottom:5px;padding:2px 5px; }
-.tvo-nav a { display:inline-block;text-decoration:none;color:#163b6e;padding:5px 10px;border-bottom:2px solid transparent; }
-.tvo-nav a[aria-current] { font-weight:bold;border-color:#1c5eb8;background:#e9f2ff;border-radius:4px 4px 0 0; }
 .tvo-filters { display:-webkit-flex;display:flex;-webkit-align-items:flex-end;align-items:flex-end;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin-bottom:5px; }
 .tvo-filters>div { margin-right:7px; }
 .tvo-filters label { display:block;font-size:12px;font-weight:bold;margin-bottom:2px; }
@@ -55,7 +45,7 @@
 .tvo-roster .tvo-name { font-weight:bold; }
 .tvo-roster .tvo-ramal { font-weight:bold; color:#1b456f; }
 .tvo-person-link { display:inline-block; color:inherit; text-decoration:underline; }
-.tvo-person-link:focus, .tvo-nav a:focus { outline:2px solid #3074cd; outline-offset:2px; }
+.tvo-person-link:focus { outline:2px solid #3074cd; outline-offset:2px; }
 .tvo-badge { display:inline-block;font-size:10px;line-height:1.15;padding:2px 6px;border-radius:12px;font-weight:bold;vertical-align:middle;white-space:normal;word-wrap:break-word; }
 .tvo-tone-good.tvo-badge { color:#0e5537;background:#caefdb; }
 .tvo-tone-blue.tvo-badge { color:#123f78;background:#d4e7ff; }
@@ -81,12 +71,12 @@
 .tvo-track span { position:absolute;bottom:0;left:20%;width:60%;background:#2864b4;border-radius:3px 3px 0 0; }
 .tvo-chart.tvo-tone-warn .tvo-track span { background:#ae680f; }
 .tv-theme-dark { background:#101c2d;color:#e3edf8; }
-.tv-theme-dark .tvo-panel,.tv-theme-dark .tvo-nav,.tv-theme-dark .tvo-quick a,.tv-theme-dark .tvo-filter-company>span,.tv-theme-dark .tvo-filter-queues>a,.tv-theme-dark .tvo-filter-search>input,.tv-theme-dark .tvo-queue-picker,.tv-theme-dark .tvo-filter-buttons a { background:#192a40;border-color:#40546a;color:#e3edf8; }
-.tv-theme-dark .tvo-roster th,.tv-theme-dark .tvo-quick a[aria-current],.tv-theme-dark .tvo-nav a[aria-current] { background:#294568;color:#e4efff; }
+.tv-theme-dark .tvo-panel,.tv-theme-dark .tvo-quick a,.tv-theme-dark .tvo-filter-company>span,.tv-theme-dark .tvo-filter-queues>a,.tv-theme-dark .tvo-filter-search>input,.tv-theme-dark .tvo-queue-picker,.tv-theme-dark .tvo-filter-buttons a { background:#192a40;border-color:#40546a;color:#e3edf8; }
+.tv-theme-dark .tvo-roster th,.tv-theme-dark .tvo-quick a[aria-current] { background:#294568;color:#e4efff; }
 .tv-theme-dark .tvo-roster tbody tr:nth-child(even) { background:#203550; }
 .tv-theme-dark .tvo-queue-heading { background:#214351;color:#c0eef3; }
 .tv-theme-dark .tvo-roster td,.tv-theme-dark .tvo-roster th,.tv-theme-dark .tvo-queue,.tv-theme-dark .tvo-queue li { border-color:#40546a; }
-.tv-theme-dark .tvo-nav a,.tv-theme-dark .tvo-quick a span { color:#a5c9ff; }
+.tv-theme-dark .tvo-quick a span { color:#a5c9ff; }
 .tv-theme-dark .tvo-note,.tv-theme-dark .tvo-ramal,.tv-theme-dark .tvo-queue-heading>span,.tv-theme-dark .tvo-bar-number,.tv-theme-dark .tvo-chart small { color:#bccadd; }
 .tv-theme-dark .tvo-roster .tvo-ramal { color:#c0dfff; }
 .tv-theme-dark .tvo-filter-buttons button { background:#a5c9ff;border-color:#a5c9ff;color:#102c51; }
@@ -105,7 +95,7 @@
 .tv-theme-dark .tvo-chart.tvo-tone-warn .tvo-track span { background:#edb657; }
 @media(min-width:1500px) { .tvo-roster {font-size:14px}.tvo-queue li{font-size:13px}.tvo-queue-heading h3{font-size:14px}.tvo-badge{font-size:12px}.tvo-metric>span{font-size:13px}.tvo-metric strong{font-size:24px} }
 @media(max-height:800px) { .tvo-roster td,.tvo-roster th{padding:2px 4px}.tvo-queue{padding:2px 5px}.tvo-queue-heading{margin:-2px -5px 1px;padding:2px 5px}.tvo-track{height:60px} }
-@media(max-width:760px) { .tvo-columns,.tvo-columns>.tvo-panel{display:block;width:100%;margin-bottom:6px}.tvo-header{display:block}.tvo-header-actions{margin-top:5px}.tvo-metrics{display:block}.tvo-metric{display:inline-block;width:31%;margin:2px}.tvo-filter-company,.tvo-filter-queues{width:45%} }
+@media(max-width:760px) { .tvo-columns,.tvo-columns>.tvo-panel{display:block;width:100%;margin-bottom:6px}.tvo-metrics{display:block}.tvo-metric{display:inline-block;width:31%;margin:2px}.tvo-filter-company,.tvo-filter-queues{width:45%} }
 
 /* Keep source labels legible in the fixed nine-card TV strip. */
 .tvo-metric-source {display:block;font-size:9px;line-height:1.15;word-wrap:break-word;}

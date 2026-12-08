@@ -7,8 +7,8 @@
 {% set panel = 'tv-panel' if mode == 'pabx' else 'pabx-panel' %}
 <div class="pabx-performance">
   <section class="{{ panel }}" aria-labelledby="performance-heading">
-    <h2 id="performance-heading">Indicadores de atendimento</h2>
-    {% if company %}<p>{{ company }}</p>{% endif %}
+    <div class="pabx-section-banner"><h2 id="performance-heading">Indicadores de atendimento</h2>
+    {% if company %}<p>{{ company }}</p>{% endif %}</div>
     {% if error %}<p class="performance-error" role="alert">{{ error }}</p>{% endif %}
     {% if live and queues %}
     <form class="performance-form" method="post" action="{{ url_for(request.endpoint) }}">

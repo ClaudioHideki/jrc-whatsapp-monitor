@@ -375,10 +375,12 @@ def register_pabx(app, login_required, login_user, login_password):
         if not authorized():
             return redirect(url_for("dashboard"))
         profile, revision, monitor = service.current() if service else (PABXProfile(), 0, None)
+        people = history_people(monitor.snapshot()) if monitor else {}
+        extension = request.args.get("ramal", "")
         return render_template(
             "pabx.html", cdr_enabled=bool(monitor and monitor.client.config.cdr_customer),
             http_mode=profile.url.startswith("http://"), revision=revision,
-            history_people=history_people(monitor.snapshot()) if monitor else {},
+            history_people=people, selected_extension=extension if extension in people else "",
             csrf=session.setdefault("pabx_csrf", secrets.token_hex(32)),
         )
 
@@ -470,9 +472,10 @@ def register_pabx(app, login_required, login_user, login_password):
         return jsonify(dict(status_snapshot(), ui_version="20261201-7"))
 
     @routes.get("/tv/pabx")
-    def tv():
+    @routes.get("/monitoramento-pabx/operacao", endpoint="site_operation", defaults={"site": True})
+    def tv(site=False):
         if not login_required():
-            return redirect(url_for("login", tv="pabx"))
+            return redirect(url_for("login") if site else url_for("login", tv="pabx"))
         if not authorized():
             return redirect(url_for("dashboard"))
         snapshot = status_snapshot()
@@ -481,7 +484,9 @@ def register_pabx(app, login_required, login_user, login_password):
             "disabled": "Monitoramento desativado.", "scope_pending": "Confirme o escopo do monitoramento.",
         }
         data = snapshot["data"] or {}
-        view = request.args.get("visao", "ramais")
+        view = request.args.get("visao", "graficos" if site else "ramais")
+        if site and view not in ("graficos", "atendente", "pausas"):
+            return redirect(url_for("pabx.page"))
         people = {number: row for number, row in history_people(snapshot).items() if "extension" in row}
         if view in ("geral", "indicadores"):
             profile, current_revision, monitor = service.current() if service else (PABXProfile(), 0, None)
@@ -551,7 +556,8 @@ def register_pabx(app, login_required, login_user, login_password):
                     pauses[member["paused"]].append((queue["name"], member))
         _, _, monitor = service.current() if service else (None, 0, None)
         return render_template(
-            "tv.html", mode="pabx", refresh=15, indicators=data.get("indicators", {}),
+            "pabx_operation.html" if site else "tv.html", mode="site" if site else "pabx",
+            refresh=15, indicators=data.get("indicators", {}),
             snapshot=snapshot, queues=queues, view=view, states=TV_EXTENSION_STATES, filters=filters,
             extensions=extensions, people=people, selected_extension=selected_extension,
             attendant=people.get(selected_extension), pauses=pauses,

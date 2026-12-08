@@ -1,4 +1,4 @@
-{% from '_tv_components.html' import pabx_sections %}
+{% from '_pabx_layout.html' import pabx_header, pabx_sections %}
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -7,19 +7,19 @@
   {% if not editing %}<meta http-equiv="refresh" content="15">{% endif %}
   <title>JRC | Monitoramento de telefonia</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261208') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261208') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tv-overview.css', v='20261208-layout') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-layout.css', v='1') }}">
 </head>
-<body class="tv tv-overview tv-theme-{{ theme }}" data-tv-overview-version="20261201-7">
-<header class="tvo-header">
-  <div class="tvo-brand"><img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" alt="JRC"><h1>JRC | Monitoramento de telefonia</h1></div>
-  <div class="tvo-header-actions"><span>Última coleta válida <strong>{{ local_time }}</strong></span>
-    <a href="{{ url_for('pabx.page') }}">Painel completo</a>
-    <a href="{{ overview_url(tema='claro' if theme == 'dark' else 'escuro') }}">{{ 'Claro' if theme == 'dark' else 'Escuro' }}</a>
-  </div>
-</header>
+<body class="tv tv-overview tv-theme-{{ theme }} pabx-layout pabx-screen-tv" data-pabx-view="geral" data-tv-overview-version="20261201-7">
+{% call pabx_header() %}
+  <span class="pabx-masthead-time">Última coleta <strong>{{ local_time }}</strong></span>
+  <a href="{{ url_for('whatsapp_tv') }}">WhatsApp</a>
+  <a href="{{ url_for('pabx.page') }}">Painel completo</a>
+  <a href="{{ overview_url(tema='claro' if theme == 'dark' else 'escuro') }}">{{ 'Claro' if theme == 'dark' else 'Escuro' }}</a>
+{% endcall %}
 <main class="tvo-main">
+  {{ pabx_sections('geral', overview_href=overview_url()) }}
   {% if not overview.live %}<p class="tvo-warning" role="status">{{ connection }}{% if snapshot.stale %} Dados desatualizados; aguardando coleta válida.{% endif %}</p>{% endif %}
-  {{ pabx_sections('geral', 'tvo-nav', overview_url()) }}
   <form method="get" action="{{ url_for('pabx.tv') }}" class="tvo-filters">
     <input type="hidden" name="visao" value="geral">
     <input type="hidden" name="status" value="{{ overview.state }}">
@@ -40,7 +40,7 @@
   {% if overview.invalid %}<p class="tvo-warning">Uma fila selecionada não está disponível. Limpe ou ajuste o filtro.</p>{% endif %}
   <section class="tvo-metrics" aria-label="Indicadores">
     {% for metric in overview.metrics %}
-      <div class="tvo-metric tvo-tone-{{ metric.tone }}" data-overview-metric="{{ metric.key }}" title="{{ metric.source }}"><span>{{ metric.title }}</span><strong>{{ metric.value }}</strong>{% if metric.source %}<small class="tvo-metric-source">{{ metric.source }}</small>{% endif %}</div>
+      <div class="tvo-metric tvo-tone-{{ metric.tone }}" data-overview-metric="{{ metric.key }}" title="{{ metric.source }}"><span>{{ metric.title }}</span><strong{% if metric.value == '—' %} aria-label="Sem dado confirmado"{% endif %}>{{ '' if metric.value == '—' else metric.value }}</strong>{% if metric.source %}<small class="tvo-metric-source">{{ metric.source }}</small>{% endif %}</div>
     {% endfor %}
   </section>
   <div class="tvo-columns">
