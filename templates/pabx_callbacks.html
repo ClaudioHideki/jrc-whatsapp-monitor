@@ -1,0 +1,64 @@
+{% extends 'tv.html' if mode == 'pabx' else 'pabx_reports_site.html' %}
+{% block styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-performance.css', v='1') }}">
+{% endblock %}
+{% block content %}
+{% set panel = 'tv-panel' if mode == 'pabx' else 'pabx-panel' %}
+<div class="pabx-performance">
+  <section class="{{ panel }}" aria-labelledby="callbacks-heading">
+    <h2 id="callbacks-heading">Possíveis retornos</h2>
+    {% if error %}<p class="performance-error" role="alert">{{ error }}</p>{% endif %}
+    {% if live and cdr_enabled %}
+    <form class="performance-form" method="post" action="{{ url_for(request.endpoint) }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>De <input type="date" name="start" value="{{ filters.start }}" min="{{ earliest }}" max="{{ today }}" required></label>
+      <label>Até <input type="date" name="end" value="{{ filters.end }}" min="{{ earliest }}" max="{{ today }}" required></label>
+      <label>Fila <select name="queue">
+        <option value="">Todas as filas</option>
+        {% for queue in queues %}<option value="{{ queue.code }}"{% if queue.code == filters.queue %} selected{% endif %}>{{ queue.name }}</option>{% endfor %}
+      </select></label>
+      <label>Ramal <select name="extension">
+        <option value="">Todos os ramais</option>
+        {% for number, person in people.items() %}<option value="{{ number }}"{% if number == filters.extension %} selected{% endif %}>{{ number }}{% if person.name %} · {{ person.name }}{% endif %}</option>{% endfor %}
+      </select></label>
+      <button type="submit">Consultar retornos</button>
+    </form>
+    <p>Entradas não atendidas no período, sem ligação atendida posterior para o mesmo número no CDR.</p>
+    {% elif not error %}
+      <p>{{ 'Aguardando uma coleta válida do PABX.' if cdr_enabled else 'Confirme o escopo do CDR para consultar possíveis retornos.' }}</p>
+    {% endif %}
+  </section>
+  {% if entries is not none %}
+  <section class="{{ panel }}" aria-labelledby="callback-list-title">
+    <h2 id="callback-list-title">{{ entries|length }} {{ 'contato para revisar' if entries|length == 1 else 'contatos para revisar' }}</h2>
+    <p>CDR consultado até {{ observed_at.strftime('%d/%m/%Y %H:%M') }} · horário de Brasília</p>
+    {% if entries %}
+    <div class="performance-table-wrap" tabindex="0" aria-label="Possíveis retornos">
+      <table class="performance-table">
+        <thead><tr><th scope="col">Número de origem</th><th scope="col">Última entrada</th><th scope="col">Fila</th><th scope="col">Ramal</th><th scope="col">Entradas pendentes</th><th scope="col">Tentativa posterior</th></tr></thead>
+        <tbody>
+        {% for row in entries %}
+        <tr>
+          <th scope="row">
+          {{ row.masked }}
+          {% if mode == 'site' %}<details><summary>Ver número</summary><span dir="ltr">{{ row.number }}</span></details>{% endif %}
+          </th>
+          <td>{{ row.when.strftime('%d/%m/%Y %H:%M') }}<br>{{ row.status }}</td>
+          <td>{{ queue_names.get(row.queue, 'Sem confirmação') }}</td>
+          <td>{{ row.extension or '—' }}{% if row.person %} · {{ row.person }}{% endif %}</td>
+          <td>{{ row.missed }}</td>
+          <td>{% if row.attempt %}{{ row.attempt.strftime('%d/%m/%Y %H:%M') }}<br>Sem atendimento confirmado{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p>{% if queue_available %}A fila aparece quando o identificador da chamada coincide no CDR e no relatório de filas.{% else %}O relatório de filas não confirmou o vínculo neste período. A lista usa o CDR.{% endif %}</p>
+    {% else %}
+    <p>Nenhum contato encontrado com os filtros escolhidos.</p>
+    {% if filters.queue and queue_available %}<p>O filtro de fila inclui somente registros com identificador correspondente no relatório da fila.</p>{% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

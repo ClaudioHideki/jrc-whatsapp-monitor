@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Desempenho PABX | JRC</title>
+  <title>{{ 'Possíveis retornos' if view == 'retornos' else 'Desempenho PABX' }} | JRC</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css') }}">
   {% block styles %}{% endblock %}
@@ -15,7 +15,7 @@
       <div class="topbar-title"><h1>Monitoramento PABX</h1></div>
     </div>
     <div class="actions">
-      <a class="top-link" href="{{ url_for('pabx.tv_performance', fila=filters.queue, ramal=filters.extension) }}">Modo TV</a>
+      <a class="top-link" href="{{ url_for('pabx.tv_callbacks' if view == 'retornos' else 'pabx.tv_performance', fila=filters.queue, ramal=filters.extension) }}">Modo TV</a>
       <a class="top-link" href="{{ url_for('logout') }}">Sair</a>
     </div>
   </header>
@@ -26,7 +26,8 @@
       <a href="{{ url_for('pabx.page', _anchor='pabx-team') }}">Equipe</a>
       <a href="{{ url_for('pabx.page', _anchor='pabx-queues-panel') }}">Filas</a>
       <a href="{{ url_for('pabx.page', _anchor='pabx-history') }}">Histórico CDR</a>
-      <a href="{{ url_for('pabx.performance') }}" aria-current="page">Desempenho</a>
+      <a href="{{ url_for('pabx.performance') }}"{% if view == 'desempenho' %} aria-current="page"{% endif %}>Desempenho</a>
+      <a href="{{ url_for('pabx.callbacks') }}"{% if view == 'retornos' %} aria-current="page"{% endif %}>Possíveis retornos</a>
     </nav>
     {% block content %}{% endblock %}
   </main>

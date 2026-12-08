@@ -17,7 +17,9 @@
     <nav class="tv-nav" aria-label="Áreas de monitoramento">
       <a href="{{ url_for('whatsapp_tv') }}" {% if mode == 'whatsapp' %}aria-current="page"{% endif %}>WhatsApp</a>
       <a href="{{ url_for('pabx.tv', visao='geral') }}" {% if mode == 'pabx' %}aria-current="page"{% endif %}>PABX</a>
-      <a href="{{ url_for('pabx.performance', fila=filters.queue, ramal=filters.extension) if view == 'desempenho' else url_for('pabx.page' if mode == 'pabx' else 'dashboard') }}">Painel completo</a>
+      {% if view in ('desempenho', 'retornos') %}
+      <a href="{{ url_for('pabx.callbacks' if view == 'retornos' else 'pabx.performance', fila=filters.queue, ramal=filters.extension) }}">Painel completo</a>
+      {% else %}<a href="{{ url_for('pabx.page' if mode == 'pabx' else 'dashboard') }}">Painel completo</a>{% endif %}
     </nav>
   </header>
   <main class="tv-main">

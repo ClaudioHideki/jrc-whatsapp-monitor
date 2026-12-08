@@ -19,6 +19,7 @@ from flask import Blueprint, Response, flash, jsonify, redirect, render_template
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from pabx import PABXError
+from pabx_callbacks import BRAZIL_TIME
 from pabx_queue_metrics import waiting_metrics, daily_metrics
 from pabx_store import PABXProfile, PABXService
 from tv_views import paginate, tv_metric_value, tv_overview_context
@@ -39,6 +40,7 @@ ERROR_STATUS = {
     "page_limit": 422,
     "history_busy": 409,
     "report_busy": 409,
+    "callback_queue_unavailable": 503,
     "config_changed": 409,
     "connection_busy": 409,
     "connection_fields": 400,
@@ -609,6 +611,63 @@ def register_pabx(app, login_required, login_user, login_password):
             queues=queues, people=people, filters=filters, today=today.isoformat(), live=live,
             report=report, error=error, csrf=csrf, company=profile.company,
             metric_value=tv_metric_value,
+        ), status
+
+    @routes.route("/monitoramento-pabx/retornos", methods=["GET", "POST"])
+    @routes.route("/tv/pabx/retornos", endpoint="tv_callbacks", defaults={"tv": True}, methods=["GET", "POST"])
+    def callbacks(tv=False):
+        if not login_required():
+            return redirect(url_for("login", tv="pabx") if tv else url_for("login"))
+        if not authorized():
+            return redirect(url_for("dashboard"))
+        _, _, monitor = service.current() if service else (PABXProfile(), 0, None)
+        snapshot = monitor.snapshot() if monitor else {}
+        live = snapshot.get("state") == "connected" and not snapshot.get("stale")
+        queues = (snapshot.get("data") or {}).get("queues", []) if live else []
+        people = {number: row for number, row in history_people(snapshot).items() if "extension" in row}
+        queue_names = {queue["code"]: queue["name"] for queue in queues}
+        cdr_enabled = bool(monitor and monitor.client.config.cdr_customer)
+        observed_at = datetime.now(BRAZIL_TIME)
+        today = observed_at.date()
+        earliest = today - timedelta(days=30)
+        csrf = session.setdefault("pabx_csrf", secrets.token_hex(32))
+        filters = {"start": (today - timedelta(days=6)).isoformat(), "end": today.isoformat(),
+                   "queue": request.args.get("fila", ""), "extension": request.args.get("ramal", "")}
+        entries, error, status = None, None, 200
+        queue_available = False
+        if request.method == "POST":
+            try:
+                if not 0 < (request.content_length or 0) <= 4096:
+                    raise PABXError("filters")
+                if not valid_csrf(request.form.get("csrf", "")):
+                    raise PABXError("csrf")
+                if not cdr_enabled or not live:
+                    raise PABXError("cdr_disabled" if not cdr_enabled else "unavailable")
+                filters = {field: request.form.get(field, "") for field in filters}
+                start, end, _, _, _ = parse_history_filters(filters)
+                queue, extension = filters["queue"], filters["extension"]
+                if (not earliest <= start <= end <= today or (queue and queue not in queue_names) or
+                        (extension and extension not in people)):
+                    raise PABXError("filters")
+                rows, queue_available = monitor.callbacks(start, end, observed_at, queues, people, queue, extension)
+                current = monitor.snapshot()
+                if service.current()[2] is not monitor or current["state"] != "connected" or current["stale"]:
+                    raise PABXError("config_changed")
+                entries = [{key: value for key, value in row.items() if key != "number"} for row in rows] if tv else rows
+            except PABXError as exc:
+                status = ERROR_STATUS.get(exc.code, 502)
+                error = {
+                    "filters": "Escolha datas dos últimos 31 dias e uma fila e um ramal do cadastro atual.",
+                    "cdr_disabled": "Confirme o escopo do CDR para consultar possíveis retornos.",
+                    "history_busy": "Já existe uma consulta de chamadas em andamento. Tente novamente em instantes.",
+                    "page_limit": "O histórico disponível excedeu o limite da consulta. Escolha um período mais recente.",
+                    "callback_queue_unavailable": "O PABX ainda não confirmou a fila neste recorte. Tente novamente ou consulte todas as filas.",
+                }.get(exc.code, ADMIN_MESSAGES.get(exc.code, "Não foi possível consultar os retornos no PABX."))
+        return render_template(
+            "pabx_callbacks.html", mode="pabx" if tv else "site", view="retornos",
+            queues=queues, people=people, queue_names=queue_names, entries=entries, filters=filters,
+            earliest=earliest.isoformat(), today=today.isoformat(), observed_at=observed_at,
+            live=live, cdr_enabled=cdr_enabled, queue_available=queue_available, error=error, csrf=csrf,
         ), status
 
     @routes.post("/api/pabx/queue-metrics")

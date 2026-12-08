@@ -10,7 +10,8 @@ from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
 from pabx import PABXError, nonnegative_int, object_rows, pages
-from pabx_queue_metrics import daily_metrics, duration_seconds, performance_report
+from pabx_callbacks import callback_candidates, queues_by_call
+from pabx_queue_metrics import confirmed_queues, daily_metrics, detailed_queue_rows, duration_seconds, performance_report
 from tv_views import summarize_tv_cdr
 
 
@@ -364,12 +365,13 @@ def cdr_duration(row):
     return ""
 
 
-def cdr_data(client, start, end, stop, recording_key, extensions, people=()):
+def fetch_cdr_rows(client, start, end, stop, *, page_size=10, deadline=None):
     payload = {
         "datainicial": start.isoformat(), "datafinal": end.isoformat(),
-        "horainicial": "00:00", "horafinal": "23:59", "paginacao": 10,
+        "horainicial": "00:00", "horafinal": "23:59", "paginacao": page_size,
     }
-    deadline = time.monotonic() + 50
+    if deadline is None:
+        deadline = time.monotonic() + 50
     def query(page):
         if stop.is_set():
             raise PABXError("config_changed")
@@ -378,7 +380,11 @@ def cdr_data(client, start, end, stop, recording_key, extensions, people=()):
         ).get("resultado")
 
     rows = pages(query, limit=100)
-    check_scope(rows, "cliente_id", client.config.cdr_customer)
+    return check_scope(rows, "cliente_id", client.config.cdr_customer)
+
+
+def cdr_data(client, start, end, stop, recording_key, extensions, people=()):
+    rows = fetch_cdr_rows(client, start, end, stop)
     entries = []
     recordings = {}
     for row in rows:
@@ -588,6 +594,48 @@ class PABXMonitor:
             with self._state_lock:
                 self._history_cache = None
             raise
+        finally:
+            self._history_lock.release()
+
+    def callbacks(self, start, end, observed_at, queues, people, selected_queue, selected_extension):
+        if not self.client.config.cdr_customer:
+            raise PABXError("cdr_disabled")
+        if not self._history_lock.acquire(blocking=False):
+            raise PABXError("history_busy")
+        try:
+            with self._state_lock:
+                if self._error in self.BLOCKED_DATA_ERRORS:
+                    raise PABXError(self._error)
+                extensions = self._recording_extensions.copy()
+            deadline = time.monotonic() + 32
+            rows = fetch_cdr_rows(
+                self.client, start, observed_at.date(), self._stop, page_size=50, deadline=deadline,
+            )
+            scope = confirmed_queues(queues, (selected_queue,) if selected_queue else ())
+            queue_index = {}
+            queue_available = False
+            if scope and rows and not self._stop.is_set():
+                try:
+                    details = detailed_queue_rows(
+                        self.client, scope, start.isoformat(), bool(selected_queue), deadline, end=end.isoformat(),
+                    )
+                except PABXError:
+                    pass
+                else:
+                    queue_available = True
+                    queue_index = queues_by_call(details, scope)
+            if rows and selected_queue and not queue_available:
+                raise PABXError("callback_queue_unavailable")
+
+            def target(row):
+                return cdr_extension(row.get("canal2"), extensions) or cdr_extension(row.get("destino"), extensions)
+
+            entries = callback_candidates(
+                rows, queue_index, people, target, start, end, observed_at, selected_queue, selected_extension,
+            )
+            if self._stop.is_set() or self.snapshot()["state"] in self.BLOCKED_DATA_ERRORS:
+                raise PABXError("config_changed")
+            return entries, queue_available
         finally:
             self._history_lock.release()
 

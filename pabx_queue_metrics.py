@@ -329,8 +329,8 @@ def abandoned_wait_times(rows, scope, count):
     return (rounded_average(total, count) if average_confirmed else None), total
 
 
-def detailed_queue_rows(client, scope, day, single, deadline):
-    params = {'r_tp': 'all', 'di': day, 'df': day, 'paginacao': 50}
+def detailed_queue_rows(client, scope, day, single, deadline, end=None):
+    params = {'r_tp': 'all', 'di': day, 'df': end or day, 'paginacao': 50}
     if single:
         params['fila'] = scope[0]['code']
 

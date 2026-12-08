@@ -9,7 +9,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
@@ -19,6 +19,7 @@ from cryptography.fernet import Fernet
 from flask import Flask, session
 
 from pabx import PABXClient, PABXConfig, PABXError, pabx_origin, pages
+from pabx_callbacks import BRAZIL_TIME
 from pabx_monitor import PABXMonitor, extension_state, recording_filename
 from pabx_routes import register_pabx
 from pabx_store import PABXProfile, PABXService, PABXStore
@@ -143,6 +144,41 @@ class PerformanceProvider(Provider):
                 "ted": [{"TME": "00:00:22", "TTE": "00:02:56", "TMA": "00:04:00", "TTA": "00:20:00"}],
             }[kind]
             return response(200, {"tipo": kind, "filas": [self.report_scope], "dados": rows})
+        return super().__call__(method, url, **args)
+
+
+class CallbacksProvider(PerformanceProvider):
+    def __init__(self):
+        super().__init__()
+        missed = {"cliente_id": 55, "direcao": "entrada", "status": "Não atendida", "destino": "101"}
+        pending = {**missed, "uniqueid": "pending", "origem": "+55 (11) 91234-4567", "calldate": "2026-11-04 10:00:00"}
+        other = {**missed, "uniqueid": "other", "origem": "21912344567",
+                 "calldate": "2026-11-04 10:30:00", "destino": "102"}
+        closed = {**missed, "uniqueid": "closed", "origem": "11902347777", "calldate": "2026-11-04 10:10:00"}
+        outgoing = {"cliente_id": 55, "tipo": "OUT", "origem": "102", "calldate": "2026-11-07 11:00:00"}
+        self.cdr = [
+            pending, pending, other, closed,
+            {**pending, "uniqueid": "pending-earlier", "calldate": "2026-11-04 09:00:00"},
+            {**pending, "uniqueid": "previous-answer", "status": "Atendida", "calldate": "2026-11-04 08:00:00"},
+            {**closed, "uniqueid": "incoming-missed", "origem": "11902348888"},
+            {**closed, "uniqueid": "incoming-answered", "origem": "11902348888", "status": "Atendida",
+             "calldate": "2026-11-05 11:00:00"},
+            {**outgoing, "uniqueid": "attempt", "disposition": "NO ANSWER", "destino": "11912344567"},
+            {**outgoing, "uniqueid": "returned", "disposition": "ANSWERED", "destino": "5511902347777"},
+            {**outgoing, "uniqueid": "different-ddd", "disposition": "ANSWERED", "destino": "31912344567"},
+            {**pending, "uniqueid": "short", "origem": "102"},
+        ]
+
+    def __call__(self, method, url, **args):
+        if url.endswith("/relatorio-fila/search") and args["params"]["r_tp"] == "all":
+            self.calls.append((method, url, args))
+            details = [
+                {"tempo": "04-11-2026 10:00:06", "fila": QUEUE["name"], "callid": "pending"},
+                {"tempo": "04-11-2026 09:00:08", "fila": QUEUE["name"], "callid": "pending-earlier"},
+                {"tempo": "04-11-2026 10:10:10", "fila": QUEUE["name"], "callid": "closed"},
+            ]
+            return response(200, {"tipo": "all", "filas": [self.report_scope],
+                                  "dados": pagination(details, args["params"]["page"], size=50)})
         return super().__call__(method, url, **args)
 
 
@@ -564,7 +600,7 @@ class RouteTests(unittest.TestCase):
                 self.assertNotIn(PROFILE.password.encode(), result.data)
             rejected = [
                 ("vc", "2026-11-01", "2026-12-02"),
-                ("all", "2026-11-01", "2026-11-02"),
+                ("all", "2026-11-01", "2026-12-02"),
             ]
             for kind, start, end in rejected:
                 with self.assertRaisesRegex(PABXError, "http_read_only"):
@@ -585,6 +621,64 @@ class RouteTests(unittest.TestCase):
             self.assertIn("não confirmou o volume".encode(), invalid.data)
             self.assertIn(b'data-performance="received">', invalid.data)
             self.assertNotIn(b"00:10:30", invalid.data)
+
+    def test_callbacks_check_after_period_and_render_only_scoped_phones(self):
+        site = "/monitoramento-pabx/retornos"
+        tv = "/tv/pabx/retornos"
+        self.assertEqual(self.client.get(tv).location, "/login?tv=pabx")
+        self.sign_in("viewer")
+        self.assertEqual(self.client.post(site).location, "/dashboard")
+        self.sign_in()
+        provider = CallbacksProvider()
+        monitor = PABXMonitor(PABXClient(replace(CONFIG, url=HTTP_ORIGIN), provider))
+        monitor._collect()
+        provider.calls.clear()
+        filters = {"start": "2026-11-02", "end": "2026-11-05", "queue": QUEUE["name"],
+                   "extension": "101", "csrf": "a" * 64}
+        now = datetime(2026, 11, 8, 15, 30, tzinfo=BRAZIL_TIME)
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)), patch("pabx_routes.datetime") as clock:
+            clock.now.return_value = now
+            initial = self.client.get(tv + "?ramal=101&fila=demo-fila")
+            self.assertIn(b'value="101" selected', initial.data)
+            self.assertEqual(self.client.post(site, data={**filters, "csrf": ""}).status_code, 403)
+            self.assertEqual(self.client.post(site, data={**filters, "queue": "outside"}).status_code, 400)
+            self.assertEqual(self.client.post(tv, data={**filters, "extension": "999"}).status_code, 400)
+            self.assertEqual(self.client.post(tv, data={**filters, "start": "2026-09-01"}).status_code, 400)
+            self.assertEqual(provider.calls, [])
+            site_result = self.client.post(site, data=filters)
+            tv_result = self.client.post(tv, data=filters)
+            for result in (site_result, tv_result):
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.headers["Cache-Control"], "no-store")
+                self.assertIn(b"1 contato para revisar", result.data)
+                self.assertIn(b"Sem atendimento confirmado", result.data)
+                self.assertIn(b"07/11/2026 11:00", result.data)
+                self.assertIn(b"<td>2</td>", result.data)
+                self.assertNotIn(b"7777", result.data)
+                self.assertNotIn(b"5511902347777", result.data)
+            self.assertIn(b"5511912344567", site_result.data)
+            self.assertNotIn(b"5511912344567", tv_result.data)
+            self.assertNotIn(b"<script", tv_result.data)
+            all_result = self.client.post(tv, data={**filters, "queue": "", "extension": ""})
+            self.assertIn(b"2 contatos para revisar", all_result.data)
+            self.assertIn("Sem confirmação".encode(), all_result.data)
+            self.assertNotIn(b"8888", all_result.data)
+            for method, url, args in provider.calls:
+                self.assertEqual(method, "POST")
+                if url.endswith("/relatorio-cdr/search"):
+                    self.assertEqual(args["json"]["datafinal"], "2026-11-08")
+                    self.assertNotIn("ramais", args["json"])
+                else:
+                    self.assertTrue(url.endswith("/relatorio-fila/search"))
+                    self.assertEqual(args["params"]["df"], filters["end"])
+                    self.assertEqual(args["params"]["r_tp"], "all")
+            provider.report_scope = "outside"
+            self.assertEqual(self.client.post(tv, data=filters).status_code, 503)
+            fallback = self.client.post(tv, data={**filters, "queue": ""})
+            self.assertIn(b"1 contato para revisar", fallback.data)
+            self.assertIn("O relatório de filas não confirmou".encode(), fallback.data)
+            provider.cdr.append(dict(provider.cdr[0], cliente_id=99))
+            self.assertEqual(self.client.post(site, data=filters).status_code, 403)
 
     def test_tv_overview_default_is_server_rendered_and_preserves_scope(self):
         path = "/tv/pabx?visao=geral"

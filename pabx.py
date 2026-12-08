@@ -247,7 +247,7 @@ class PABXClient:
             start, end = (date.fromisoformat(params[field]) for field in ("di", "df"))
         except (TypeError, ValueError):
             return False
-        max_days = 30 if params["r_tp"] in ("vc", "tf", "ted") else 0
+        max_days = 30 if params["r_tp"] in ("all", "vc", "tf", "ted") else 0
         return (start.isoformat() == params["di"] and end.isoformat() == params["df"]
                 and 0 <= (end - start).days <= max_days)
 
