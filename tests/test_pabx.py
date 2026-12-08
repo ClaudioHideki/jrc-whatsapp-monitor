@@ -113,6 +113,39 @@ class Provider:
         return response(404)
 
 
+class PerformanceProvider(Provider):
+    def __init__(self):
+        super().__init__()
+        self.report_scope = QUEUE["name"]
+
+    def __call__(self, method, url, **args):
+        if url.endswith("/dashboard-queue"):
+            self.calls.append((method, url, args))
+            return response(200, {"queues": [dict(QUEUE, id=7)], "status": "ok"})
+        if url.endswith("/dashboard-queue/search"):
+            self.calls.append((method, url, args))
+            return response(200, {"status": "success", "waitingCalls": 2, "totalQueues": 1,
+                                  "payload": {"status": "ok", "filters": {"queues": [7]}}})
+        if url.endswith("/relatorio-fila/search"):
+            self.calls.append((method, url, args))
+            params = args["params"]
+            kind = params["r_tp"]
+            rows = {
+                "vc": [
+                    {"dia": params["di"], "tempo": "08:00", "total": 6, "atendidas": 4, "abandonadas": 2},
+                    {"dia": params["df"], "tempo": "08:00", "total": 2, "atendidas": 1, "abandonadas": 0},
+                ],
+                "tf": [
+                    {"agent": "PJSIP/demo-101", "qtd_chamadas": 3, "tta": "00:10:30", "tma": "00:03:30"},
+                    {"agent": "102", "qtd_chamadas": 2, "tta": "00:09:30", "tma": "00:04:45"},
+                    {"agent": "outside-directory", "qtd_chamadas": 1, "tta": "00:01:30", "tma": "00:01:30"},
+                ],
+                "ted": [{"TME": "00:00:22", "TTE": "00:02:56", "TMA": "00:04:00", "TTA": "00:20:00"}],
+            }[kind]
+            return response(200, {"tipo": kind, "filas": [self.report_scope], "dados": rows})
+        return super().__call__(method, url, **args)
+
+
 class ClientTests(unittest.TestCase):
     def test_http_origin_must_be_explicitly_allowed(self):
         self.assertEqual(pabx_origin("https://PABX.example.invalid:443/"), PROFILE.url)
@@ -495,6 +528,63 @@ class RouteTests(unittest.TestCase):
         self.assertNotIn(b'id="tv-history-query"', unknown.data)
         self.assertIn(b"Aguardando coleta", stale.data)
         self.assertNotIn(b"Ana Teste", stale.data)
+
+    def test_performance_reports_share_scoped_read_only_data_on_site_and_tv(self):
+        site = "/monitoramento-pabx/desempenho"
+        tv = "/tv/pabx/desempenho"
+        self.assertEqual(self.client.get(tv).location, "/login?tv=pabx")
+        self.sign_in("viewer")
+        self.assertEqual(self.client.post(site).location, "/dashboard")
+        self.sign_in()
+        provider = PerformanceProvider()
+        monitor = PABXMonitor(PABXClient(replace(CONFIG, url=HTTP_ORIGIN), provider))
+        monitor._collect()
+        provider.calls.clear()
+        filters = {**DATES, "queue": QUEUE["name"], "extension": "101", "csrf": "a" * 64}
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
+            initial = self.client.get(tv + "?ramal=101&fila=demo-fila")
+            self.assertIn(b'value="101" selected', initial.data)
+            self.assertEqual(self.client.post(site, data={**filters, "csrf": ""}).status_code, 403)
+            self.assertEqual(self.client.post(site, data={**filters, "queue": "outside"}).status_code, 400)
+            self.assertEqual(self.client.post(tv, data={**filters, "extension": "999"}).status_code, 400)
+            self.assertEqual(provider.calls, [])
+            for route in (site, tv):
+                result = self.client.post(route, data=filters)
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.headers["Cache-Control"], "no-store")
+                self.assertIn(b'data-performance="received">8', result.data)
+                self.assertIn(b'data-performance="answered">5', result.data)
+                self.assertIn(b'data-performance="abandonment-rate">25,0%', result.data)
+                self.assertIn(b'data-performance="waiting">2', result.data)
+                self.assertIn(b'data-performance="average-wait">00:00:22', result.data)
+                self.assertIn(b"00:10:30", result.data)
+                self.assertNotIn(b"00:09:30", result.data)
+                self.assertNotIn(b"outside-directory", result.data)
+                self.assertNotIn(b"<script", result.data)
+                self.assertNotIn(PROFILE.password.encode(), result.data)
+            rejected = [
+                ("vc", "2026-11-01", "2026-12-02"),
+                ("all", "2026-11-01", "2026-11-02"),
+            ]
+            for kind, start, end in rejected:
+                with self.assertRaisesRegex(PABXError, "http_read_only"):
+                    monitor.client.query("POST", "relatorio-fila/search", params={
+                        "r_tp": kind, "di": start, "df": end, **({"paginacao": 50, "page": 1} if kind == "all" else {}),
+                    })
+            self.assertEqual(len(provider.calls), 8)
+            for method, url, args in provider.calls:
+                self.assertEqual(method, "POST")
+                self.assertTrue(url.endswith(("/relatorio-fila/search", "/dashboard-queue/search")))
+                if url.endswith("/relatorio-fila/search"):
+                    self.assertEqual(args["params"]["fila"], QUEUE["name"])
+                    self.assertEqual(args["params"]["di"], DATES["start"])
+                    self.assertEqual(args["params"]["df"], DATES["end"])
+                    self.assertIsNone(args["json"])
+            provider.report_scope = "outside"
+            invalid = self.client.post(tv, data=filters)
+            self.assertIn("não confirmou o volume".encode(), invalid.data)
+            self.assertIn(b'data-performance="received">', invalid.data)
+            self.assertNotIn(b"00:10:30", invalid.data)
 
     def test_tv_overview_default_is_server_rendered_and_preserves_scope(self):
         path = "/tv/pabx?visao=geral"

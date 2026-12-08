@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desempenho PABX | JRC</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx.css') }}">
+  {% block styles %}{% endblock %}
+</head>
+<body class="pabx-dashboard">
+  <header class="topbar">
+    <div class="topbar-left">
+      <img src="{{ url_for('static', filename='OPERADORA.jpeg') }}" class="logo-jrc" alt="JRC">
+      <div class="topbar-title"><h1>Monitoramento PABX</h1></div>
+    </div>
+    <div class="actions">
+      <a class="top-link" href="{{ url_for('pabx.tv_performance', fila=filters.queue, ramal=filters.extension) }}">Modo TV</a>
+      <a class="top-link" href="{{ url_for('logout') }}">Sair</a>
+    </div>
+  </header>
+  <main class="container pabx">
+    {% include '_monitor_nav.html' %}
+    <nav class="pabx-local-nav" aria-label="Monitoramento de telefonia">
+      <a href="{{ url_for('pabx.page') }}">Visão geral</a>
+      <a href="{{ url_for('pabx.page', _anchor='pabx-team') }}">Equipe</a>
+      <a href="{{ url_for('pabx.page', _anchor='pabx-queues-panel') }}">Filas</a>
+      <a href="{{ url_for('pabx.page', _anchor='pabx-history') }}">Histórico CDR</a>
+      <a href="{{ url_for('pabx.performance') }}" aria-current="page">Desempenho</a>
+    </nav>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

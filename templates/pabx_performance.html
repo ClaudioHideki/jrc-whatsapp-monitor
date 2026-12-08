@@ -1,0 +1,81 @@
+{% extends 'tv.html' if mode == 'pabx' else 'pabx_performance_site.html' %}
+{% block styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-performance.css', v='1') }}">
+{% endblock %}
+{% block content %}
+{% set panel = 'tv-panel' if mode == 'pabx' else 'pabx-panel' %}
+<div class="pabx-performance">
+  <section class="{{ panel }}" aria-labelledby="performance-heading">
+    <h2 id="performance-heading">Desempenho por fila e atendente</h2>
+    {% if company %}<p>{{ company }}</p>{% endif %}
+    {% if error %}<p class="performance-error" role="alert">{{ error }}</p>{% endif %}
+    {% if live and queues %}
+    <form class="performance-form" method="post" action="{{ url_for(request.endpoint) }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>De <input type="date" name="start" value="{{ filters.start }}" max="{{ today }}" required></label>
+      <label>Até <input type="date" name="end" value="{{ filters.end }}" max="{{ today }}" required></label>
+      <label>Fila <select name="queue">
+        <option value="">Todas as filas</option>
+        {% for queue in queues %}<option value="{{ queue.code }}"{% if queue.code == filters.queue %} selected{% endif %}>{{ queue.name }}</option>{% endfor %}
+      </select></label>
+      <label>Atendente <select name="extension">
+        <option value="">Todos os atendentes</option>
+        {% for number, person in people.items() %}<option value="{{ number }}"{% if number == filters.extension %} selected{% endif %}>{{ number }}{% if person.name %} · {{ person.name }}{% endif %}</option>{% endfor %}
+      </select></label>
+      <button type="submit">Consultar desempenho</button>
+    </form>
+    {% else %}<p>Aguardando uma coleta válida com filas identificadas.</p>{% endif %}
+  </section>
+
+  {% if report %}
+  {% set volume = report.volume or {} %}
+  {% set count = volume.get('total') %}
+  {% set percent = (volume.abandonadas * 100 / count)|round(1) if count else none %}
+  {% set selected = queues|selectattr('code', 'equalto', filters.queue)|first %}
+  <section class="{{ panel }}" aria-labelledby="performance-queue-title">
+    <h2 id="performance-queue-title">{{ selected.name if selected else 'Todas as filas' }}</h2>
+    <p><strong data-performance="waiting">{{ metric_value(report.waiting) }}</strong> chamadas aguardando no momento da consulta</p>
+    <dl class="performance-metrics">
+      {% for key, label, value, tone in [
+        ('received', 'Recebidas', count, 'blue'), ('answered', 'Atendidas', volume.get('atendidas'), 'good'),
+        ('abandoned', 'Abandonadas', volume.get('abandonadas'), 'error'),
+        ('abandonment-rate', 'Taxa de abandono', (percent|string|replace('.', ',') ~ '%') if percent is not none else '—', 'error'),
+        ('average-wait', 'Espera média', metric_value(report.average_wait, true), 'warn'),
+        ('total-wait', 'Tempo total de espera', metric_value(report.total_wait, true), 'warn'),
+        ('average-handle', 'Atendimento médio', metric_value(report.average_handle, true), 'violet'),
+        ('total-handle', 'Tempo total de atendimento', metric_value(report.total_handle, true), 'violet')] %}
+        <div class="performance-{{ tone }}"><dt>{{ label }}</dt><dd data-performance="{{ key }}">{{ '—' if value is none else value }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% if count %}
+    <div class="performance-composition" aria-label="Distribuição das chamadas recebidas">
+      {% for label, amount, tone in [('Atendidas', volume.atendidas, 'good'), ('Abandonadas', volume.abandonadas, 'error'),
+                                     ('Outros registros', count - volume.atendidas - volume.abandonadas, 'neutral')] %}
+      {% if amount %}<div><span>{{ label }}</span><div class="performance-track"><span class="performance-{{ tone }}" style="width: {{ (amount * 100 / count)|round(2) }}%"></span></div><strong>{{ amount }}</strong></div>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if report.wait_source == 'all' %}<p>Espera calculada pelos registros detalhados que conferem com o volume da fila.</p>{% endif %}
+    {% if report.volume is none %}<p>O PABX não confirmou o volume no recorte escolhido.</p>{% endif %}
+  </section>
+  <section class="{{ panel }}" aria-labelledby="performance-agent-title">
+    <h2 id="performance-agent-title">Atendimento por ramal</h2>
+    {% if report.agents %}
+    <div class="performance-table-wrap" tabindex="0" aria-label="Tabela de desempenho por ramal">
+      <table class="performance-table">
+        <thead><tr><th scope="col">Ramal</th><th scope="col">Atendente</th><th scope="col">Chamadas no relatório</th><th scope="col">Fala média</th><th scope="col">Tempo de fala</th></tr></thead>
+        <tbody>
+        {% for agent in report.agents %}
+        <tr><th scope="row">{{ agent.extension }}</th><td>{{ agent.name or 'Nome não informado' }}</td><td>{{ metric_value(agent.calls) }}</td><td>{{ metric_value(agent.mean, true) }}</td><td>{{ metric_value(agent.total, true) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% elif report.agents is none %}<p>O PABX não confirmou o relatório por atendente para este recorte.</p>
+    {% else %}<p>Nenhum registro de atendimento associado aos ramais selecionados.</p>{% endif %}
+    {% if report.unmatched %}<p>{{ report.unmatched }} {{ 'linha sem vínculo único com um ramal' if report.unmatched == 1 else 'linhas sem vínculo único com um ramal' }} do cadastro atual.</p>{% endif %}
+    <p>Tempo de fala e chamadas do relatório por agente (<code>tf</code>). O filtro de atendente se aplica a esta tabela.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

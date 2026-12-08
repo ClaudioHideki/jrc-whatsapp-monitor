@@ -8,7 +8,7 @@ import threading
 from collections import Counter
 from contextlib import ExitStack, closing
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from itertools import chain
 from urllib.parse import unquote, urlsplit
@@ -21,7 +21,7 @@ from imageio_ffmpeg import get_ffmpeg_exe
 from pabx import PABXError
 from pabx_queue_metrics import waiting_metrics, daily_metrics
 from pabx_store import PABXProfile, PABXService
-from tv_views import paginate, tv_overview_context
+from tv_views import paginate, tv_metric_value, tv_overview_context
 
 
 ERROR_STATUS = {
@@ -38,6 +38,7 @@ ERROR_STATUS = {
     "history_extension": 400,
     "page_limit": 422,
     "history_busy": 409,
+    "report_busy": 409,
     "config_changed": 409,
     "connection_busy": 409,
     "connection_fields": 400,
@@ -512,7 +513,6 @@ def register_pabx(app, login_required, login_user, login_password):
                 params.update(changes)
                 return url_for("pabx.tv") + "?" + urlencode(params, doseq=True)
             updated = datetime.fromisoformat(snapshot["last_success"]) if snapshot["last_success"] else None
-            from datetime import timezone
             local_time = updated.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y %H:%M:%S") if updated else "—"
             return render_template("tv_pabx_overview.html", snapshot=snapshot, overview=context,
                                    people=people if live else {},
@@ -557,6 +557,59 @@ def register_pabx(app, login_required, login_user, login_password):
             connection=states.get(snapshot["state"]) or ADMIN_MESSAGES.get(snapshot["state"], "Falha ao consultar o PABX."),
             updated=datetime.fromisoformat(snapshot["last_success"]) if snapshot["last_success"] else None,
         )
+
+    @routes.route("/monitoramento-pabx/desempenho", methods=["GET", "POST"])
+    @routes.route("/tv/pabx/desempenho", endpoint="tv_performance", defaults={"tv": True}, methods=["GET", "POST"])
+    def performance(tv=False):
+        if not login_required():
+            return redirect(url_for("login", tv="pabx") if tv else url_for("login"))
+        if not authorized():
+            return redirect(url_for("dashboard"))
+        profile, _, monitor = service.current() if service else (PABXProfile(), 0, None)
+        snapshot = monitor.snapshot() if monitor else {}
+        live = snapshot.get("state") == "connected" and not snapshot.get("stale")
+        queues = (snapshot.get("data") or {}).get("queues", []) if live else []
+        people = {number: row for number, row in history_people(snapshot).items() if "extension" in row}
+        queue_codes = {queue["code"] for queue in queues}
+        today = datetime.now(timezone(timedelta(hours=-3))).date()
+        csrf = session.setdefault("pabx_csrf", secrets.token_hex(32))
+        filters = {"start": today.isoformat(), "end": today.isoformat(),
+                   "queue": request.args.get("fila", ""), "extension": request.args.get("ramal", "")}
+        report, error, status = None, None, 200
+        if request.method == "POST":
+            try:
+                if not 0 < (request.content_length or 0) <= 4096:
+                    raise PABXError("filters")
+                if not valid_csrf(request.form.get("csrf", "")):
+                    raise PABXError("csrf")
+                filters = {field: request.form.get(field, "") for field in filters}
+                start, end, _, _, _ = parse_history_filters(filters)
+                queue, extension = filters["queue"], filters["extension"]
+                if not live:
+                    raise PABXError("unavailable")
+                if (end > today or (queue and queue not in queue_codes) or
+                        (extension and extension not in people)):
+                    raise PABXError("filters")
+                result = monitor.performance(queues, queue, start.isoformat(), end.isoformat(), people)
+                current = monitor.snapshot()
+                if service.current()[2] is not monitor or current["state"] != "connected" or current["stale"]:
+                    raise PABXError("config_changed")
+                if extension and result["agents"] is not None:
+                    result["agents"] = [row for row in result["agents"] if row["extension"] == extension]
+                report = result
+            except PABXError as exc:
+                status = ERROR_STATUS.get(exc.code, 502)
+                error = {
+                    "filters": "Selecione um período válido de até 31 dias e uma fila e um ramal do cadastro atual.",
+                    "report_busy": "Já existe uma consulta de desempenho em andamento. Tente novamente em instantes.",
+                    "forbidden": "A conta do PABX não tem permissão para consultar este relatório.",
+                }.get(exc.code, ADMIN_MESSAGES.get(exc.code, "Não foi possível consultar o desempenho no PABX."))
+        return render_template(
+            "pabx_performance.html", mode="pabx" if tv else "site", view="desempenho",
+            queues=queues, people=people, filters=filters, today=today.isoformat(), live=live,
+            report=report, error=error, csrf=csrf, company=profile.company,
+            metric_value=tv_metric_value,
+        ), status
 
     @routes.post("/api/pabx/queue-metrics")
     @api_auth

@@ -6,6 +6,7 @@
   {% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}
   <title>{{ 'PABX' if mode == 'pabx' else 'WhatsApp' }} | JRC Modo TV</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='tv.css', v='20261208') }}">
+  {% block styles %}{% endblock %}
 </head>
 <body class="tv">
   <header class="tv-header">
@@ -16,7 +17,7 @@
     <nav class="tv-nav" aria-label="Áreas de monitoramento">
       <a href="{{ url_for('whatsapp_tv') }}" {% if mode == 'whatsapp' %}aria-current="page"{% endif %}>WhatsApp</a>
       <a href="{{ url_for('pabx.tv', visao='geral') }}" {% if mode == 'pabx' %}aria-current="page"{% endif %}>PABX</a>
-      <a href="{{ url_for('pabx.page' if mode == 'pabx' else 'dashboard') }}">Painel completo</a>
+      <a href="{{ url_for('pabx.performance', fila=filters.queue, ramal=filters.extension) if view == 'desempenho' else url_for('pabx.page' if mode == 'pabx' else 'dashboard') }}">Painel completo</a>
     </nav>
   </header>
   <main class="tv-main">

@@ -59,6 +59,7 @@
     <a href="{{ url_for('pabx.tv') }}">Equipe</a>
     <a href="{{ url_for('pabx.tv', visao='filas') }}">Filas</a>
     <a href="{{ url_for('pabx.tv_history') }}">Histórico CDR</a>
+    <a href="{{ url_for('pabx.tv_performance') }}">Desempenho</a>
   </nav>
   {% else %}
   <nav class="pabx-local-nav" aria-label="Monitoramento de telefonia">
@@ -66,6 +67,7 @@
     <a href="#pabx-team">Equipe</a>
     <a href="#pabx-queues-panel">Filas</a>
     <a href="#pabx-history">Histórico CDR</a>
+    <a href="{{ url_for('pabx.performance') }}">Desempenho</a>
   </nav>
   {% endif %}
   {% include "_pabx_overview.html" %}

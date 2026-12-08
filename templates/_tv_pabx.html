@@ -64,6 +64,7 @@
     {% else %}<li>Nenhuma fila informada para este ramal.</li>{% endfor %}
   </ul>
   {% if cdr_enabled %}<p><a class="tv-action-link" href="{{ url_for('pabx.tv_history', extension=attendant.extension) }}">Abrir histórico deste ramal</a></p>{% endif %}
+  <p><a class="tv-action-link" href="{{ url_for('pabx.tv_performance', ramal=attendant.extension) }}">Ver desempenho deste ramal</a></p>
   {% elif selected_extension %}<p>O ramal selecionado não está disponível no cadastro atual.</p>
   {% elif not people %}<p>Aguardando ramais identificados na coleta atual.</p>
   {% endif %}
@@ -130,6 +131,7 @@
   {% for queue in queues %}
   <section class="tv-panel tv-queue">
     <h3>{{ queue.name }}</h3>
+    <a href="{{ url_for('pabx.tv_performance', fila=queue.code) }}">Ver desempenho da fila</a>
     <p>{{ queue.members|length }} {{ 'membro' if queue.members|length == 1 else 'membros' }}{% if queue.strategy %} · {{ queue.strategy }}{% endif %} · {{ 'Presente no painel operacional' if queue.monitored else 'Sem dados no painel operacional' }}</p>
     {% if queue.members %}
     <ul class="tv-list">

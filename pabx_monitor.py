@@ -10,7 +10,7 @@ from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
 from pabx import PABXError, nonnegative_int, object_rows, pages
-from pabx_queue_metrics import daily_metrics, duration_seconds
+from pabx_queue_metrics import daily_metrics, duration_seconds, performance_report
 from tv_views import summarize_tv_cdr
 
 
@@ -417,6 +417,7 @@ class PABXMonitor:
         self.client = client
         self._state_lock = threading.Lock()
         self._history_lock = threading.Lock()
+        self._performance_lock = threading.Lock()
         self._thread = None
         self._stop = threading.Event()
         self._collecting = False
@@ -487,6 +488,16 @@ class PABXMonitor:
                 "data": self._data,
                 "poll_seconds": min(interval, 10),
             }
+
+    def performance(self, queues, selected, start, end, people):
+        if not self._performance_lock.acquire(blocking=False):
+            raise PABXError("report_busy")
+        try:
+            with self._state_lock:
+                aliases = self._recording_extensions.copy()
+            return performance_report(self.client, queues, selected, start, end, people, aliases, self._stop)
+        finally:
+            self._performance_lock.release()
 
     def tv_overview_report(self, queues, selected=()):
         """Serve a bounded, account-local summary without blocking the TV or replacing

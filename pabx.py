@@ -5,7 +5,7 @@ import math
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from urllib.parse import urlsplit
 
 import requests
@@ -221,8 +221,7 @@ class PABXClient:
                         and params.get("r_tp") == "all" and params.get("paginacao") == 50
                         and type(params.get("page")) is int and 1 <= params["page"] <= 20)
                 )
-                and isinstance(params.get("di"), str) and params["di"] == params["df"]
-                and len(params["di"]) == 10
+                and self._report_period_allowed(params)
                 and ("fila" not in params or isinstance(params["fila"], str) and 0 < len(params["fila"]) <= 150)
             )
             if not (allowed_get or allowed_cdr or allowed_queue or allowed_report):
@@ -241,6 +240,16 @@ class PABXClient:
                         self._retry_at = time.monotonic() + self.LOGIN_COOLDOWN
                 raise PABXError("token_rejected")
         return self._read(response)
+
+    @staticmethod
+    def _report_period_allowed(params):
+        try:
+            start, end = (date.fromisoformat(params[field]) for field in ("di", "df"))
+        except (TypeError, ValueError):
+            return False
+        max_days = 30 if params["r_tp"] in ("vc", "tf", "ted") else 0
+        return (start.isoformat() == params["di"] and end.isoformat() == params["df"]
+                and 0 <= (end - start).days <= max_days)
 
 
 def nonnegative_int(value):

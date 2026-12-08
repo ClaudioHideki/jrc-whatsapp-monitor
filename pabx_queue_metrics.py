@@ -77,8 +77,21 @@ def waiting_metrics(client, queues, selected=(), deadline=None):
         return empty
 
 
-def report_rows(client, kind, scope, day, single, deadline):
-    params = {'r_tp': kind, 'di': day, 'df': day}
+def reported_day(value):
+    if isinstance(value, str):
+        for fmt in ('%Y-%m-%d', '%d-%m-%Y'):
+            try:
+                parsed = datetime.strptime(value, fmt)
+            except ValueError:
+                continue
+            if parsed.strftime(fmt) == value:
+                return parsed.date().isoformat()
+    return None
+
+
+def report_rows(client, kind, scope, day, single, deadline, end=None):
+    end = end or day
+    params = {'r_tp': kind, 'di': day, 'df': end}
     if single:
         params['fila'] = scope[0]['code']
     response = client.query('POST', 'relatorio-fila/search', params=params, deadline=deadline)
@@ -88,7 +101,6 @@ def report_rows(client, kind, scope, day, single, deadline):
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
         return None
     result = []
-    local_day = datetime.strptime(day, "%Y-%m-%d").strftime("%d-%m-%Y")
     for row in rows:
         normal = {str(k).casefold(): v for k, v in row.items()}
         if len(normal) != len(row):
@@ -97,7 +109,7 @@ def report_rows(client, kind, scope, day, single, deadline):
             return None
         if normal.get('fila') is not None and (not single or str(normal['fila']) != scope[0]['code']):
             return None
-        if any(normal.get(field) is not None and str(normal[field]) not in (day, local_day)
+        if any(normal.get(field) is not None and not day <= (reported_day(normal[field]) or "") <= end
                for field in ('data', 'dia')):
             return None
         result.append(normal)
@@ -168,6 +180,101 @@ def confirmed_abandoned(volume, abandoned, scope, day):
 
 def rounded_average(total, count):
     return (2 * total + count) // (2 * count) if count else None
+
+
+def performance_volume(rows, start, end):
+    if rows is None:
+        return None
+    buckets = set()
+    totals = dict.fromkeys(('total', 'atendidas', 'abandonadas'), 0)
+    for row in rows:
+        hour = row.get('tempo')
+        if hour is not None or len(rows) > 1:
+            day = reported_day(row.get('dia'))
+            if day is None and start == end and row.get('dia') is None:
+                day = start
+            bucket = (day, hour)
+            if (day is None or not start <= day <= end or not isinstance(hour, str)
+                    or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):00', hour) or bucket in buckets):
+                return None
+            buckets.add(bucket)
+        total, answered, abandoned = (nonnegative_int(row.get(field)) for field in totals)
+        if None in (total, answered, abandoned) or answered + abandoned > total:
+            return None
+        for field, value in zip(totals, (total, answered, abandoned)):
+            totals[field] += value
+    return totals
+
+
+def performance_agents(rows, people, aliases):
+    if rows is None:
+        return None, 0
+    grouped = {}
+    unmatched = 0
+    for row in rows:
+        value = row.get('agent')
+        identifier = re.sub(r'^(?:PJSIP|SIP)/', '', str(value).strip(), flags=re.I) if type(value) in (str, int) else ""
+        extension = aliases.get(identifier)
+        if extension not in people:
+            unmatched += 1
+            continue
+        grouped.setdefault(extension, []).append(row)
+    agents = []
+    for extension, matches in grouped.items():
+        if len(matches) != 1:
+            unmatched += len(matches)
+            continue
+        row = matches[0]
+        count = nonnegative_int(row.get('qtd_chamadas'))
+        mean, total = agent_times([row])
+        agents.append(dict(
+            extension=extension, name=people[extension]['name'], calls=count,
+            mean=mean, total=total,
+        ))
+    return sorted(agents, key=lambda row: (row['calls'] is None, -(row['calls'] or 0), int(row['extension']))), unmatched
+
+
+def performance_report(client, queues, selected, start, end, people, aliases, stop):
+    scope = confirmed_queues(queues, (selected,) if selected else ())
+    if scope is None:
+        raise PABXError('scope_mismatch')
+    deadline = time.monotonic() + 24
+    reports = {}
+    for kind in ('vc', 'tf', 'ted'):
+        if stop.is_set():
+            raise PABXError('config_changed')
+        try:
+            reports[kind] = report_rows(client, kind, scope, start, bool(selected), deadline, end=end)
+        except PABXError as error:
+            if error.code in ('forbidden', 'token_rejected', 'credentials', 'scope_mismatch'):
+                raise
+            reports[kind] = None
+    volume = performance_volume(reports['vc'], start, end)
+    agents, unmatched = performance_agents(reports['tf'], people, aliases)
+    wait_rows = reports['ted']
+    wait = wait_rows[0] if wait_rows and len(wait_rows) == 1 else {}
+    # A single row tagged with a day is insufficient for a multi-day average.
+    if start != end and (wait.get('dia') is not None or wait.get('data') is not None):
+        wait = {}
+    average_wait, total_wait = (duration_seconds(wait.get(metric)) for metric in ('tme', 'tte'))
+    wait_source = 'ted' if average_wait is not None or total_wait is not None else None
+    if start == end and volume and volume['total'] > 0 and wait_source is None and not stop.is_set():
+        try:
+            details = detailed_queue_rows(client, scope, start, bool(selected), deadline)
+        except PABXError:
+            details = None
+        confirmed = detailed_wait_metrics(details, reports['vc'], scope, start)
+        if confirmed is not None:
+            average_wait, total_wait = confirmed['average_wait'], confirmed['total_wait']
+            wait_source = 'all'
+    waiting = None if stop.is_set() else waiting_metrics(client, queues, (selected,) if selected else (), deadline)['waiting']
+    return {
+        'volume': volume, 'agents': agents, 'unmatched': unmatched,
+        'waiting': waiting,
+        'average_wait': average_wait, 'total_wait': total_wait, 'wait_source': wait_source,
+        'average_handle': duration_seconds(wait.get('tma')),
+        'total_handle': duration_seconds(wait.get('tta')),
+    }
 
 
 def agent_times(rows):
