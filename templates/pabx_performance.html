@@ -1,12 +1,13 @@
 {% extends 'tv.html' if mode == 'pabx' else 'pabx_reports_site.html' %}
+{% from '_pabx_indicator_cells.html' import indicator %}
 {% block styles %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-performance.css', v='1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pabx-performance.css', v='2') }}">
 {% endblock %}
 {% block content %}
 {% set panel = 'tv-panel' if mode == 'pabx' else 'pabx-panel' %}
 <div class="pabx-performance">
   <section class="{{ panel }}" aria-labelledby="performance-heading">
-    <h2 id="performance-heading">Desempenho por fila e atendente</h2>
+    <h2 id="performance-heading">Indicadores de atendimento</h2>
     {% if company %}<p>{{ company }}</p>{% endif %}
     {% if error %}<p class="performance-error" role="alert">{{ error }}</p>{% endif %}
     {% if live and queues %}
@@ -25,26 +26,36 @@
       <button type="submit">Consultar desempenho</button>
     </form>
     {% else %}<p>Aguardando uma coleta válida com filas identificadas.</p>{% endif %}
+    <p>Campos em branco indicam dados sem confirmação. Zero é um valor informado ou calculado com base confirmada.</p>
   </section>
 
-  {% if report %}
-  {% set volume = report.volume or {} %}
+  <nav class="performance-sections" aria-label="Seções de indicadores">
+    <a href="#performance-period">Resumo do período</a>
+    <a href="#performance-team">Equipe</a>
+    <a href="#performance-queues">Filas</a>
+    <a href="#performance-attendants">Atendente</a>
+    <a href="#performance-pauses">Pausas</a>
+  </nav>
+
+  {% set result = report or {} %}
+  {% set volume = result.get('volume') or {} %}
   {% set count = volume.get('total') %}
   {% set percent = (volume.abandonadas * 100 / count)|round(1) if count else none %}
   {% set selected = queues|selectattr('code', 'equalto', filters.queue)|first %}
-  <section class="{{ panel }}" aria-labelledby="performance-queue-title">
+  <section class="{{ panel }}" id="performance-period" aria-labelledby="performance-queue-title">
     <h2 id="performance-queue-title">{{ selected.name if selected else 'Todas as filas' }}</h2>
-    <p><strong data-performance="waiting">{{ metric_value(report.waiting) }}</strong> chamadas aguardando no momento da consulta</p>
+    {% if report %}<p>Chamadas aguardando no momento da consulta <strong data-performance="waiting">{{ indicator(result.get('waiting')) }}</strong></p>
+    {% else %}<p>Selecione o período e consulte para carregar o desempenho.</p>{% endif %}
     <dl class="performance-metrics">
-      {% for key, label, value, tone in [
-        ('received', 'Recebidas', count, 'blue'), ('answered', 'Atendidas', volume.get('atendidas'), 'good'),
-        ('abandoned', 'Abandonadas', volume.get('abandonadas'), 'error'),
-        ('abandonment-rate', 'Taxa de abandono', (percent|string|replace('.', ',') ~ '%') if percent is not none else '—', 'error'),
-        ('average-wait', 'Espera média', metric_value(report.average_wait, true), 'warn'),
-        ('total-wait', 'Tempo total de espera', metric_value(report.total_wait, true), 'warn'),
-        ('average-handle', 'Atendimento médio', metric_value(report.average_handle, true), 'violet'),
-        ('total-handle', 'Tempo total de atendimento', metric_value(report.total_handle, true), 'violet')] %}
-        <div class="performance-{{ tone }}"><dt>{{ label }}</dt><dd data-performance="{{ key }}">{{ '—' if value is none else value }}</dd></div>
+      {% for key, label, value, tone, duration in [
+        ('received', 'Recebidas', count, 'blue', false), ('answered', 'Atendidas', volume.get('atendidas'), 'good', false),
+        ('abandoned', 'Abandonadas', volume.get('abandonadas'), 'error', false),
+        ('abandonment-rate', 'Taxa de abandono', (percent|string|replace('.', ',') ~ '%') if percent is not none else none, 'error', false),
+        ('average-wait', 'Espera média', result.get('average_wait'), 'warn', true),
+        ('total-wait', 'Tempo total de espera', result.get('total_wait'), 'warn', true),
+        ('average-handle', 'Atendimento médio', result.get('average_handle'), 'violet', true),
+        ('total-handle', 'Tempo total de atendimento', result.get('total_handle'), 'violet', true)] %}
+        <div class="performance-{{ tone }}"><dt>{{ label }}</dt><dd data-performance="{{ key }}">{{ indicator(value, metric_value if duration else none, duration) }}</dd></div>
       {% endfor %}
     </dl>
     {% if count %}
@@ -55,27 +66,30 @@
       {% endfor %}
     </div>
     {% endif %}
-    {% if report.wait_source == 'all' %}<p>Espera calculada pelos registros detalhados que conferem com o volume da fila.</p>{% endif %}
-    {% if report.volume is none %}<p>O PABX não confirmou o volume no recorte escolhido.</p>{% endif %}
+    {% if result.get('wait_source') == 'all' %}<p>Espera calculada pelos registros detalhados que conferem com o volume da fila.</p>{% endif %}
+    {% if report and report.volume is none %}<p>O PABX não confirmou o volume no recorte escolhido.</p>{% endif %}
   </section>
-  <section class="{{ panel }}" aria-labelledby="performance-agent-title">
+  {% include '_pabx_performance_live.html' %}
+  <section class="{{ panel }}" id="performance-attendants" aria-labelledby="performance-agent-title">
     <h2 id="performance-agent-title">Atendimento por ramal</h2>
-    {% if report.agents %}
+    {% if result.get('agents') %}
     <div class="performance-table-wrap" tabindex="0" aria-label="Tabela de desempenho por ramal">
       <table class="performance-table">
-        <thead><tr><th scope="col">Ramal</th><th scope="col">Atendente</th><th scope="col">Chamadas no relatório</th><th scope="col">Fala média</th><th scope="col">Tempo de fala</th></tr></thead>
+        <thead><tr><th scope="col">Ramal</th><th scope="col">Atendente</th><th scope="col">Chamadas no relatório</th><th scope="col">Fala média</th><th scope="col">Tempo de fala</th><th scope="col">Pós-atendimento</th><th scope="col">Fala + pós</th></tr></thead>
         <tbody>
         {% for agent in report.agents %}
-        <tr><th scope="row">{{ agent.extension }}</th><td>{{ agent.name or 'Nome não informado' }}</td><td>{{ metric_value(agent.calls) }}</td><td>{{ metric_value(agent.mean, true) }}</td><td>{{ metric_value(agent.total, true) }}</td></tr>
+        <tr><th scope="row">{{ agent.extension }}</th><td>{{ indicator(agent.name) }}</td><td>{{ indicator(agent.calls) }}</td><td>{{ indicator(agent.mean, metric_value, true) }}</td><td>{{ indicator(agent.total, metric_value, true) }}</td><td>{{ indicator(none) }}</td><td>{{ indicator(none) }}</td></tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
+    {% elif not report %}<p>Consulte o desempenho do período para ver as chamadas e os tempos de fala.</p>
     {% elif report.agents is none %}<p>O PABX não confirmou o relatório por atendente para este recorte.</p>
     {% else %}<p>Nenhum registro de atendimento associado aos ramais selecionados.</p>{% endif %}
-    {% if report.unmatched %}<p>{{ report.unmatched }} {{ 'linha sem vínculo único com um ramal' if report.unmatched == 1 else 'linhas sem vínculo único com um ramal' }} do cadastro atual.</p>{% endif %}
-    <p>Tempo de fala e chamadas do relatório por agente (<code>tf</code>). O filtro de atendente se aplica a esta tabela.</p>
+    {% if result.get('unmatched') %}<p>{{ report.unmatched }} {{ 'linha sem vínculo único com um ramal' if report.unmatched == 1 else 'linhas sem vínculo único com um ramal' }} do cadastro atual.</p>{% endif %}
+    {% if report %}<p>Tempo de fala e chamadas do relatório por agente (<code>tf</code>).</p>{% endif %}
+    <p><a href="{{ url_for('pabx.tv_history', extension=filters.extension) if mode == 'pabx' else url_for('pabx.page', _anchor='pabx-history') }}">Abrir histórico de chamadas</a></p>
   </section>
-  {% endif %}
+  {% include '_pabx_performance_pauses.html' %}
 </div>
 {% endblock %}

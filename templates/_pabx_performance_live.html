@@ -1,0 +1,50 @@
+{% from '_pabx_indicator_cells.html' import indicator %}
+<section class="{{ panel }}" id="performance-team" aria-labelledby="performance-team-title">
+  <h2 id="performance-team-title">Equipe na última coleta</h2>
+  {% if operation is not none and last_collection %}<p>{{ last_collection.strftime('%d/%m/%Y %H:%M:%S') }} · horário de Brasília</p>{% endif %}
+  {% if operation and operation.team %}
+  <div class="performance-table-wrap" tabindex="0" aria-label="Equipe na última coleta">
+    <table class="performance-table">
+      <thead><tr><th scope="col">Ramal</th><th scope="col">Atendente</th><th scope="col">Filas</th><th scope="col">Estado</th><th scope="col">Tempo no estado</th><th scope="col">Primeiro login</th><th scope="col">Jornada</th></tr></thead>
+      <tbody>
+      {% for row in operation.team %}
+      <tr data-performance-team="{{ row.extension }}">
+        <th scope="row">{{ indicator(row.extension) }}</th><td>{{ indicator(row.name) }}</td>
+        <td>{{ indicator(row.queues|map(attribute='name')|join(', ')) }}</td>
+        <td>{% if row.status != 'unknown' or row.in_call or row.registered is false %}<span class="performance-state performance-{{ row.display_state[1] }}">{{ row.display_state[0] }}</span>{% else %}{{ indicator(none) }}{% endif %}</td>
+        <td>{{ indicator(none) }}</td><td>{{ indicator(none) }}</td><td>{{ indicator(none) }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif operation is none %}<p>Aguardando uma coleta válida do PABX.</p>
+  {% else %}<p>Nenhum ramal no recorte selecionado.</p>{% endif %}
+</section>
+
+<section class="{{ panel }}" id="performance-queues" aria-labelledby="performance-queues-title">
+  <h2 id="performance-queues-title">Filas e nível de serviço</h2>
+  {% if operation and operation.queues %}
+  <div class="performance-table-wrap" tabindex="0" aria-label="Filas e nível de serviço">
+    <table class="performance-table">
+      <thead><tr><th scope="col">Fila</th><th scope="col">Membros</th><th scope="col">Ramais em ligação</th><th scope="col">Chamadas aguardando</th><th scope="col">Atendidas no alvo</th><th scope="col">SLA</th><th scope="col">Alvo de espera</th><th scope="col">Meta de SLA</th></tr></thead>
+      <tbody>
+      {% for row in operation.queues %}
+      <tr data-performance-queue="{{ row.code }}">
+        <th scope="row">{{ row.name }}
+          {% if row.people %}
+          <details class="performance-queue-team"><summary>Ver equipe</summary>
+            <ul>{% for member in row.people %}<li>{{ indicator(member.extension) }} {{ indicator(member.name) }}</li>{% endfor %}</ul>
+          </details>
+          {% endif %}
+        </th><td>{{ indicator(row.members) }}</td><td>{{ indicator(row.in_call) }}</td>
+        <td>{{ indicator(result.get('waiting') if filters.queue == row.code else none) }}</td>
+        <td>{{ indicator(none) }}</td><td>{{ indicator(none) }}</td><td>{{ indicator(none) }}</td><td>{{ indicator(none) }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif operation is none %}<p>Aguardando uma coleta válida do PABX.</p>
+  {% else %}<p>Nenhuma fila no recorte selecionado.</p>{% endif %}
+</section>

@@ -32,6 +32,17 @@
 .performance-table th, .performance-table td { padding: 7px 9px; border-bottom: 1px solid #d7e1eb; }
 .performance-table thead { background: #e9f2fa; color: #183c6c; }
 .performance-table td:nth-child(n+3) { font-variant-numeric: tabular-nums; }
+.performance-sections { display: flex; flex-wrap: wrap; margin: 0 0 9px; }
+.performance-sections a { margin: 0 8px 4px 0; padding: 5px 9px; border: 1px solid #a4b7cb; border-radius: 5px; background: #fff; color: #183c6c; }
+.performance-sections a:focus { outline: 2px solid #225bac; outline-offset: 2px; }
+.pabx-performance section[id] { scroll-margin-top: 90px; }
+.performance-missing { display: inline-block; min-height: 1.15em; }
+.performance-state { display: inline-block; padding: 2px 7px; border-radius: 5px; font-weight: 700; }
+.performance-state.performance-error { background: #fce8ee; }
+.performance-state.performance-orange { color: #813615; background: #fff0e4; }
+.performance-state.performance-neutral { color: #43516a; background: #edf1f6; }
+.performance-queue-team { font-size: .9em; font-weight: normal; }
+.performance-queue-team ul { padding-left: 18px; margin: 4px 0; }
 
 @media (min-width: 901px) and (max-height: 760px) {
   .tv .pabx-performance > section { margin-bottom: 7px; padding: 8px 12px; }

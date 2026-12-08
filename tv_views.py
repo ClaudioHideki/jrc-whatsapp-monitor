@@ -26,6 +26,38 @@ def tv_state(row):
     return row.get("status") if row.get("status") in TV_OVERVIEW_STATES else "unknown"
 
 
+def performance_live_context(snapshot, queue, extension):
+    if snapshot.get("state") != "connected" or snapshot.get("stale"):
+        return None
+    data = snapshot.get("data") or {}
+    queues = [item for item in data.get("queues", []) if not queue or item["code"] == queue]
+    names = {item["code"]: item["name"] for item in queues}
+    team = [
+        dict(row, display_state=TV_OVERVIEW_STATES[tv_state(row)])
+        for row in data.get("extensions", [])
+        if (not extension or row["extension"] == extension)
+        and (not queue or any(item["code"] in names for item in row["queues"]))
+    ]
+    team.sort(key=lambda row: TV_PRIORITY.get(tv_state(row), len(TV_PRIORITY)))
+    queue_rows = []
+    pauses = []
+    for item in queues:
+        members = item["members"]
+        members_reported = item.get("members_reported") or bool(members)
+        linked = {member["extension"] for member in members if member["extension"]}
+        active = None
+        if (members_reported and item["monitored"] and len(linked) == len(members)
+                and all(member["in_call"] is not None for member in members)):
+            active = sum(member["in_call"] is True for member in members)
+        queue_rows.append({"code": item["code"], "name": item["name"],
+                           "members": len(members) if members_reported else None, "in_call": active,
+                           "people": [member for member in members if not extension or member["extension"] == extension]})
+        for member in members:
+            if member["paused"] is True and (not extension or member["extension"] == extension):
+                pauses.append(dict(name=member["name"], extension=member["extension"], queue=item["name"]))
+    return dict(team=team, queues=queue_rows, pauses=pauses)
+
+
 def compact_queue(name):
     return re.sub(r"\s+\((?=[\d\s+()./-]*\d)[\d\s+()./-]+\)\s*$", "", name).strip() or name
 

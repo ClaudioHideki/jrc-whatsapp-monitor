@@ -240,6 +240,7 @@ def operational_data(client, stop):
             "code": code, "name": name, "strategy": label(queue.get("strategy")),
             "monitored": code in live_queue_codes,
             "provider_id": live_queue_codes.get(code),
+            "members_reported": queue.get("membros") is not None,
             "members": members,
         })
 

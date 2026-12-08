@@ -1,0 +1,13 @@
+{% macro missing() -%}
+<span class="performance-missing" role="img" aria-label="Sem dado confirmado" title="Sem dado confirmado"></span>
+{%- endmacro %}
+
+{% macro indicator(value, format_value=none, duration=false) -%}
+{%- if value is none or value == '' -%}
+  {{- missing() -}}
+{%- elif format_value -%}
+  {{- format_value(value, duration) -}}
+{%- else -%}
+  {{- value -}}
+{%- endif -%}
+{%- endmacro %}

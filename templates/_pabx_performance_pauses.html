@@ -1,0 +1,25 @@
+{% from '_pabx_indicator_cells.html' import indicator %}
+<section class="{{ panel }}" id="performance-pauses" aria-labelledby="performance-pauses-title">
+  <h2 id="performance-pauses-title">Pausas</h2>
+  <dl class="performance-metrics">
+    <div class="performance-warn"><dt>Pausas no período</dt><dd data-performance="pause-count-period">{{ indicator(none) }}</dd></div>
+    <div class="performance-warn"><dt>Tempo em pausa no período</dt><dd data-performance="pause-time-period">{{ indicator(none) }}</dd></div>
+  </dl>
+  {% if operation and operation.pauses %}
+  <div class="performance-table-wrap" tabindex="0" aria-label="Pausas confirmadas na última coleta">
+    <table class="performance-table">
+      <thead><tr><th scope="col">Ramal</th><th scope="col">Atendente</th><th scope="col">Fila</th><th scope="col">Estado atual</th><th scope="col">Início</th><th scope="col">Duração</th><th scope="col">Motivo</th></tr></thead>
+      <tbody>
+      {% for row in operation.pauses %}
+      <tr data-performance-pause="{{ row.extension }}">
+        <th scope="row">{{ indicator(row.extension) }}</th><td>{{ indicator(row.name) }}</td><td>{{ row.queue }}</td>
+        <td><span class="performance-state performance-warn">Pausado</span></td>
+        <td>{{ indicator(none) }}</td><td>{{ indicator(none) }}</td><td>{{ indicator(none) }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif operation is none %}<p>Aguardando uma coleta válida do PABX.</p>
+  {% else %}<p>Nenhuma pausa confirmada na última coleta para o recorte selecionado.</p>{% endif %}
+</section>

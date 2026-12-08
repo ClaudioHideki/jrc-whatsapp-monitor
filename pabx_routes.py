@@ -22,7 +22,7 @@ from pabx import PABXError
 from pabx_callbacks import BRAZIL_TIME
 from pabx_queue_metrics import waiting_metrics, daily_metrics
 from pabx_store import PABXProfile, PABXService
-from tv_views import paginate, tv_metric_value, tv_overview_context
+from tv_views import paginate, performance_live_context, tv_metric_value, tv_overview_context
 
 
 ERROR_STATUS = {
@@ -577,6 +577,11 @@ def register_pabx(app, login_required, login_user, login_password):
         csrf = session.setdefault("pabx_csrf", secrets.token_hex(32))
         filters = {"start": today.isoformat(), "end": today.isoformat(),
                    "queue": request.args.get("fila", ""), "extension": request.args.get("ramal", "")}
+        if request.method == "GET":
+            if filters["queue"] not in queue_codes:
+                filters["queue"] = ""
+            if filters["extension"] not in people:
+                filters["extension"] = ""
         report, error, status = None, None, 200
         if request.method == "POST":
             try:
@@ -596,6 +601,7 @@ def register_pabx(app, login_required, login_user, login_password):
                 current = monitor.snapshot()
                 if service.current()[2] is not monitor or current["state"] != "connected" or current["stale"]:
                     raise PABXError("config_changed")
+                snapshot = current
                 if extension and result["agents"] is not None:
                     result["agents"] = [row for row in result["agents"] if row["extension"] == extension]
                 report = result
@@ -606,11 +612,16 @@ def register_pabx(app, login_required, login_user, login_password):
                     "report_busy": "Já existe uma consulta de desempenho em andamento. Tente novamente em instantes.",
                     "forbidden": "A conta do PABX não tem permissão para consultar este relatório.",
                 }.get(exc.code, ADMIN_MESSAGES.get(exc.code, "Não foi possível consultar o desempenho no PABX."))
+                if exc.code == "config_changed":
+                    snapshot, live, queues, people = {}, False, [], {}
         return render_template(
             "pabx_performance.html", mode="pabx" if tv else "site", view="desempenho",
             queues=queues, people=people, filters=filters, today=today.isoformat(), live=live,
             report=report, error=error, csrf=csrf, company=profile.company,
             metric_value=tv_metric_value,
+            operation=performance_live_context(snapshot, filters["queue"], filters["extension"]),
+            last_collection=datetime.fromisoformat(snapshot["last_success"]).astimezone(BRAZIL_TIME)
+            if snapshot.get("last_success") else None,
         ), status
 
     @routes.route("/monitoramento-pabx/retornos", methods=["GET", "POST"])

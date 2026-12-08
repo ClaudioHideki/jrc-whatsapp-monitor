@@ -118,6 +118,7 @@ class PerformanceProvider(Provider):
     def __init__(self):
         super().__init__()
         self.report_scope = QUEUE["name"]
+        self.waiting_calls = 2
 
     def __call__(self, method, url, **args):
         if url.endswith("/dashboard-queue"):
@@ -125,7 +126,7 @@ class PerformanceProvider(Provider):
             return response(200, {"queues": [dict(QUEUE, id=7)], "status": "ok"})
         if url.endswith("/dashboard-queue/search"):
             self.calls.append((method, url, args))
-            return response(200, {"status": "success", "waitingCalls": 2, "totalQueues": 1,
+            return response(200, {"status": "success", "waitingCalls": self.waiting_calls, "totalQueues": 1,
                                   "payload": {"status": "ok", "filters": {"queues": [7]}}})
         if url.endswith("/relatorio-fila/search"):
             self.calls.append((method, url, args))
@@ -621,6 +622,35 @@ class RouteTests(unittest.TestCase):
             self.assertIn("não confirmou o volume".encode(), invalid.data)
             self.assertIn(b'data-performance="received">', invalid.data)
             self.assertNotIn(b"00:10:30", invalid.data)
+
+    def test_indicators_show_confirmed_live_values_and_leave_unknown_cells_blank(self):
+        self.sign_in()
+        provider = PerformanceProvider()
+        provider.waiting_calls = 0
+        monitor = PABXMonitor(PABXClient(CONFIG, provider))
+        monitor._collect()
+        provider.calls.clear()
+        filters = {**DATES, "queue": QUEUE["name"], "extension": "101", "csrf": "a" * 64}
+        with patch.object(self.service, "current", return_value=(PROFILE, 1, monitor)):
+            for path in ("/monitoramento-pabx/desempenho", "/tv/pabx/desempenho"):
+                landing = self.client.get(path)
+                self.assertIn(b'data-performance-team="101"', landing.data)
+                self.assertIn(b'data-performance-pause="101"', landing.data)
+                self.assertNotIn(b'data-performance-pause="102"', landing.data)
+                self.assertIn(b'>SLA<', landing.data)
+                self.assertRegex(landing.data, rb'data-performance="pause-count-period"><span [^>]*></span></dd>')
+                self.assertRegex(landing.data, rb'data-performance="received"><span [^>]*></span></dd>')
+                self.assertEqual(provider.calls, [])
+            result = self.client.post("/tv/pabx/desempenho", data=filters)
+            self.assertIn(b'data-performance="waiting">0', result.data)
+            self.assertIn(b'data-performance-queue="demo-fila"', result.data)
+            self.assertIn(b'00:10:30', result.data)
+            self.assertNotIn(b'data-performance-team="102"', result.data)
+            self.assertNotIn(b'<script', result.data)
+            with patch.object(monitor, "snapshot", return_value={**monitor.snapshot(), "stale": True}):
+                stale = self.client.get("/tv/pabx/desempenho")
+                self.assertNotIn(b'data-performance-team="101"', stale.data)
+                self.assertNotIn(b'data-performance-pause="101"', stale.data)
 
     def test_callbacks_check_after_period_and_render_only_scoped_phones(self):
         site = "/monitoramento-pabx/retornos"
